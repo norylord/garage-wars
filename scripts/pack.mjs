@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { build } from 'vite';
 
 const root = resolve(import.meta.dirname, '..'), out = resolve(root, 'release'), app = resolve(out, 'app');
-const electron = createRequire(import.meta.url)('electron');
+const require = createRequire(import.meta.url);
 const { version } = JSON.parse(readFileSync(resolve(root, 'node_modules/electron/package.json'), 'utf8'));
 const game = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
 // Одна метка в игре и на сервере: по ней открытая игра узнаёт об обновлении.
@@ -55,7 +55,7 @@ try {
 if (!serverOnly) {
   // Установщики: .dmg для macOS (Apple Silicon) и .exe для Windows. Собирает их electron-builder, оба на этом Mac.
   const icon = resolve(shell, 'icon.png');
-  run(electron, resolve(root, 'scripts/icon.mjs'), resolve(root, 'electron/icon.svg'), icon);
+  run(require('electron'), resolve(root, 'scripts/icon.mjs'), resolve(root, 'electron/icon.svg'), icon);
   const { build: pack, Platform, Arch } = await import('electron-builder');
   await pack({
     targets: new Map([
@@ -76,7 +76,7 @@ if (!serverOnly) {
       nsis: { oneClick: true, perMachine: false, createDesktopShortcut: 'always', shortcutName: 'Garage Wars', artifactName: 'Garage-Wars-Windows-Setup.exe', uninstallDisplayName: 'Garage Wars', language: '1049', installerLanguages: ['ru_RU'], differentialPackage: false },
     },
   });
-  const { listPackage } = createRequire(import.meta.url)('@electron/asar');
+  const { listPackage } = require('@electron/asar');
   const extra = listPackage(resolve(out, 'installers/win-unpacked/resources/app.asar')).filter((f) => !/^[\\/](electron|package\.json)/.test(f));
   if (extra.length) throw new Error(`Лишнее в приложении: ${extra.slice(0, 5)}`);
   for (const name of ['Garage-Wars-macOS.dmg', 'Garage-Wars-Windows-Setup.exe']) {
