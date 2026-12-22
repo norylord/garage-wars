@@ -113,8 +113,8 @@ export function createCityView(scene: THREE.Scene, first: MapDef, sun: THREE.Dir
       dark = playing ? darkness(state.length - state.timeLeft) : 0;
       rain += ((playing && state.weather === 'rain' ? 1 : 0) - rain) * ease;
       fog += ((playing && state.weather === 'fog' ? 1 : 0) - fog) * ease;
-      if (rain < 0.01) rain = 0;
-      if (fog < 0.01) fog = 0;
+      if (rain < 0.01 && state.weather !== 'rain') rain = 0;
+      if (fog < 0.01 && state.weather !== 'fog') fog = 0;
       const beams: Beam[] = [];
       let own: Beam | null = null;
       if (dark > 0.25 || fog > 0.4) for (const r of state.rides.values()) {

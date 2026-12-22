@@ -42,7 +42,9 @@ export class Heists {
   tick(dt: number) {
     for (const [id, run] of this.runs) {
       const player = this.round.player(id), garage = player && this.round.garage(player.heist);
-      if (!player || !garage) { this.runs.delete(id); if (player) player.heist = -1; continue; }
+      if (!player) { this.runs.delete(id); continue; }
+      // Хозяин вышел из игры посреди взлома: набранное остаётся у взломщика.
+      if (!garage) { player.money += player.haul; player.haul = 0; this.end(id, player); continue; }
       player.act = 'crack';
       player.working = true;
       this.round.alarmFor(player.heist, 'crack');

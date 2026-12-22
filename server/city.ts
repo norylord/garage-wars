@@ -81,8 +81,8 @@ export class City {
       this.round.notify(p.slot, `Финиш! Место ${p.finish}: +$${won}`, true);
       this.round.announce(`${p.name} на финише, место ${p.finish}`, false, p.slot);
     }
-    const racers = this.round.players().length;
-    if (race.timer > 0 && race.finished < Math.min(RACE.prizes.length, racers)) return;
+    // Считаем тех, кто ещё в комнате: выход финалиста не отменяет гонку остальным.
+    if (race.timer > 0 && race.finished < RACE.prizes.length && this.round.players().some((p) => !p.finish)) return;
     if (race.finished === 0) this.round.announce('Гонка окончена, до финиша не доехал никто', false);
     race.phase = 'wait';
     for (const p of state.players.values()) Object.assign(p, { gate: -1, passed: 0 });
@@ -124,6 +124,8 @@ export class City {
     const { random } = this.round, players = this.round.players();
     for (const p of players) {
       p.taskTime -= dt;
+      // Все соперники вышли: такое задание больше не выполнить.
+      if (players.length < 2 && CONTRACTS[p.task]?.rivals) p.taskTime = 0;
       if (p.taskTime > 0) continue;
       if (p.task >= 0) { Object.assign(p, { task: -1, taskTime: GAME.contract.pause }); continue; }
       const choice = CONTRACTS.map((c, i) => ({ c, i })).filter(({ c }) => players.length > 1 || !c.rivals);

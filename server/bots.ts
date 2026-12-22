@@ -9,7 +9,7 @@ import type { Sim } from './step.ts';
 const NAMES = ['Гайка', 'Болтик', 'Шплинт', 'Ниппель', 'Карданыч', 'Домкратыч', 'Солярик', 'Шестерёнка'];
 
 /** Дойти до места и сделать там дело. type: чего ждём от клавиши, press: разовая покупка вместо клавиши. */
-interface Goal { at: Point; key: ActionKey; type?: Action['type']; press?: () => void; left: number; near: number }
+interface Goal { at: Point; key: ActionKey; type?: Action['type']; press?: () => void; left: number; near: number; item?: string }
 interface Brain {
   goal: Goal | null; path: Point[]; repath: number; think: number;
   /** Застрял: сколько стоит на месте и сколько ещё обходить боком. */
@@ -95,7 +95,8 @@ export class Bots {
       return still;
     }
     const action = this.round.action(goal.key, id, p);
-    if (action?.type === goal.type) {
+    // Инструменты лежат рядом: ждём, пока под рукой окажется нужный.
+    if (action?.type === goal.type && (!goal.item || action!.item?.id === goal.item)) {
       if (b.holding !== goal.key) { this.press(id, b, goal.key); if (action!.seconds === 0) { this.press(id, b, null); b.goal = null; } }
       return still;
     }
@@ -164,7 +165,7 @@ export class Bots {
       if (held) return go(place(home, -5.8, held.job - 2), 'putBack');
       if (car.painted) return go(beside(car), 'wash', 'f');
       if (own?.broken) return go(place(home, -5.8, own.job - 2), 'fix');
-      if (own) return go(place(home, -5.8, own.job - 2), 'pick');
+      if (own) return { ...go(place(home, -5.8, own.job - 2), 'pick'), item: own.id };
       const [dump] = [...map.dumps].sort((q, w) => Math.hypot(q.x - p.x, q.z - p.z) - Math.hypot(w.x - p.x, w.z - p.z));
       return go({ x: dump!.x - Math.sign(dump!.x) * 2.3, z: dump!.z }, 'replace');
     }

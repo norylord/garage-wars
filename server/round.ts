@@ -1,4 +1,4 @@
-import { GADGETS, GAME, GOODS, JOBS, MARKET, WEAPONS, appeal, atDump, atShop, carRect, findAction, inYard, isBlind, isNight, priceOf, rackSpot, rectDistance, wealth, type Action, type ActionKey } from '../shared/game.ts';
+import { GADGETS, GAME, GOODS, JOBS, MARKET, WEAPONS, appeal, atDump, atShop, carRect, findAction, inYard, isBlind, isNight, priceOf, rackSpot, rectDistance, wealth, type Action, type ActionKey , isSafeTool } from '../shared/game.ts';
 import { CONFIG } from '../shared/config.ts';
 import type { MapDef, Point, Rect } from '../shared/map-types.ts';
 import { RIDE, TOW, collide, onAxis, parkingSpot, stepRide, touch, tow, type RideMotion } from '../shared/ride.ts';
@@ -496,7 +496,8 @@ export class Round {
     const [target] = [...this.state.players].flatMap(([tid, p]) => {
       const dx = p.x - ride.x, dz = p.z - ride.z, far = Math.hypot(dx, dz) || 1;
       if (p === player || far > range || (dx * Math.sin(ride.angle) + dz * Math.cos(ride.angle)) / far < 0.86) return [];
-      return weapon === 'magnet' && !this.held(tid) ? [] : [{ tid, p, far }];
+      const loot = this.held(tid);
+      return weapon === 'magnet' && (!loot || isSafeTool(loot)) ? [] : [{ tid, p, far }];
     }).sort((a, b) => a.far - b.far);
     if (!target) return this.notify(player.slot, weapon === 'paint' ? 'Мимо!' : 'Магниту нечего вырвать', false);
     if (weapon === 'paint') {
@@ -834,8 +835,8 @@ export class Round {
     const no = (text: string) => this.notify(player.slot, text, false), yes = (text: string) => this.notify(player.slot, text, true);
     if (good.id === 'tool') {
       const own = this.items().filter((i) => i.kind === 'tool' && i.job === good.job && i.owner === player.slot).sort((a, b) => b.level - a.level);
-      const tool = own.find((i) => i.level < GAME.tools.max), name = JOBS[good.job]!.toolName;
-      if (!tool) return no(own.length ? `Лучше уже некуда: ${name}` : `Сначала верни себе ${name}`);
+      const [tool] = own, name = JOBS[good.job]!.toolName;
+      if (!tool || tool.level >= GAME.tools.max) return no(own.length ? `Лучше уже некуда: ${name}` : `Сначала верни себе ${name}`);
       if (!this.charge(player, priceOf(index, length, tool.level))) return;
       tool.level++;
       return yes(`Уровень ${tool.level}: ${name} чинит на ${(tool.level - 1) * GAME.tools.boost * 100}% быстрее`);

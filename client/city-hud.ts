@@ -7,7 +7,7 @@ const $ = (id: string) => document.getElementById(id)!;
 const text = (el: Element, value: string) => { if (el.textContent !== value) el.textContent = value; };
 const hide = (el: HTMLElement, hidden: boolean) => { if (el.hidden !== hidden) el.hidden = hidden; };
 
-let room: Room<any, GameState> | null = null, shown = -1, started = 0;
+let room: Room<any, GameState> | null = null, shown = -1, started = 0, drawn = 0;
 /** Где сейчас стрелка сейфа, 0–1. Меньше нуля: пауза перед проходом. */
 const phase = (p: Player) => ((performance.now() - started) / 1000 - GAME.heist.pause) / p.sweep;
 
@@ -15,7 +15,8 @@ const phase = (p: Player) => ((performance.now() - started) / 1000 - GAME.heist.
 export function pressDial(): boolean {
   const me = room?.state?.players?.get(room.sessionId);
   if (!room || !me || me.heist < 0) return false;
-  const at = phase(me);
+  // Судим по нарисованной стрелке: её игрок и видел, когда жал.
+  const at = shown === me.check ? drawn : 0;
   if (at > 0) room.send('crack', at);
   return true;
 }
@@ -25,7 +26,8 @@ function spin() {
   const me = room?.state?.players?.get(room.sessionId);
   if (!me || me.heist < 0 || room!.state.phase !== 'playing') return;
   if (shown !== me.check) { shown = me.check; started = performance.now(); }
-  $('needle').style.setProperty('--at', String(Math.max(0, Math.min(1, phase(me)))));
+  drawn = phase(me);
+  $('needle').style.setProperty('--at', String(Math.max(0, Math.min(1, drawn))));
 }
 requestAnimationFrame(spin);
 

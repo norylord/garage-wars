@@ -10,8 +10,8 @@ export const shell = (window as unknown as { shell?: Shell }).shell;
 /** Настройки хранит приложение. Копия в браузере нужна, когда приложения нет, и для переезда со старых версий. */
 export const load = (key: 'settings' | 'name') => shell?.saved[key] ?? localStorage.getItem(key);
 export function store(key: 'settings' | 'name', value: string) {
-  localStorage.setItem(key, value);
   shell?.save(key, value);
+  try { localStorage.setItem(key, value); } catch { /* Хранилище страницы переполнено или закрыто: играть это не мешает. */ }
 }
 
 if (shell) {

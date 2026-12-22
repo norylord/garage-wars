@@ -322,6 +322,44 @@ test('задания выполняются и платят, рынок откр
   assert.deepEqual([...g.state.results].map((r) => [r.name, r.title]), [['Игрок0', 'Золотые руки'], ['Игрок1', 'Честный труженик']]);
 });
 
+test('соперник вышел: гонка идёт дальше, добыча не пропадает, невыполнимое задание меняется', () => {
+  const g = setup(), gates = raceGates(MAP), { race } = g.state;
+  const leave = (id: string) => { g.round.leave(id); g.state.players.delete(id); };
+  Object.assign(race, { phase: 'live', timer: 60, goal: 1, finished: 1 });
+  g.b.finish = 1;
+  leave('p1');
+  g.run(0.1);
+  assert.equal(race.phase, 'live');
+  g.a.driving = true;
+  for (const gate of [gates[0]!, gates[1]!]) { Object.assign(g.a, { x: gate.x, z: gate.z }); g.round.tick(DT); }
+  assert.deepEqual([g.a.money, race.phase], [GAME.race.prizes[1], 'wait']);
+
+  const h = crackable();
+  h.hit();
+  h.a.task = 0;
+  h.round.leave('p1');
+  h.state.players.delete('p1');
+  h.run(0.1);
+  assert.deepEqual([h.a.heist, h.a.money, h.a.haul, h.a.task], [-1, 80, 0, -1]);
+});
+
+test('ключ магнитом не вырвать, а второй такой же инструмент не прокачивается по ошибке', () => {
+  const g = setup(), ride = g.state.rides.get('0')!;
+  Object.assign(ride, { x: 0, z: 9, angle: 0, weapon: 'magnet' });
+  Object.assign(g.a, { driving: true, x: 0, z: 9 });
+  Object.assign(g.b, { x: 0, z: 14 });
+  const wrench = g.tool('p1', 1, 0);
+  g.round.fire('p0');
+  assert.equal(wrench.holder, 'p1');
+  Object.assign(g.a, { driving: false, money: 1000 });
+  g.shop(g.a);
+  const jacks = [...g.state.items.values()].filter((i) => i.kind === 'tool' && i.job === 1);
+  for (const j of jacks) j.owner = 0;
+  jacks[0]!.level = GAME.tools.max;
+  g.round.buy('p0', 7);
+  assert.equal(g.a.money, 1000);
+});
+
 test('навигация обходит стены, поляны свободны', () => {
   for (const n of [2, 8]) {
     const map = mapFor(n);

@@ -53,7 +53,7 @@ const tabs = PAGES.map(({ name }, i) => {
 $('tabs').append(node('kbd', 'Q'), ...tabs);
 export function turnPage() { page = (page + 1) % PAGES.length; counter = ''; }
 /** Номер товара под цифрой. На свалке и рынке цифра и есть номер. */
-export const goodAt = (digit: number): number | undefined => counter.startsWith('shop') ? PAGES[page]!.goods[digit] : digit;
+export const goodAt = (digit: number): number | undefined => !counter ? undefined : counter.startsWith('shop') ? PAGES[page]!.goods[digit] : digit;
 const gadgets = GADGETS.map((item, i) => card(i, GADGET_ICONS[item.kind]!, item.name, 'даром'));
 
 export function toast({ text: message, good }: { text: string; good: boolean }) {
