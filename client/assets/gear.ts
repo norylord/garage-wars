@@ -224,9 +224,19 @@ export function createGarageExtras(color: number): GarageExtras {
     p.box(0x70685a,.25,.065,-1,3.15,.03,5.2);
     for (const s of [-1,1]) {
       p.box(color,.25+s*1.4,.098,-1,.12,.028,4.9);
-      p.box(ink,.25+s*.68,.16,-1,.37,.21,3.62);
-      p.box(gold,.25+s*.68,.29,-1,.42,.09,3.72);
+      const rail=.25+s*.77;
+      // A lowered inspection lift. Its open deck exposes the linkage from above.
+      p.box(ink,rail,.105,-1,.59,.045,3.54);
+      for (const side of [-1,1]) {
+        p.part('box',steel,rail,.202,-1,.09,.07,2.1,side*.071,side*.18);
+        p.box(gold,rail+side*.24,.29,-1,.105,.075,3.39);
+      }
+      for (let k=-3;k<=3;k++)
+        p.box(rubber,rail,.295,-1+k*.47,.39,.066,.15);
+      for (const end of [-1,1])
+        p.part('box',gold,rail,.195,-1+end*2,.59,.065,.66,end*.32);
     }
+    for (const dz of [-.91,.91]) p.box(steel,.25,.19,-1+dz,1.51,.13,.14);
   });
   const queue = feature(p => {
     for (const s of [-1,1]) p.box(0xd0ae80,-8+s*1.26,.025,8.3,.13,.05,3.25);

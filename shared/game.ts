@@ -52,7 +52,7 @@ export const GAME = {
   /** Гонка по кольцу: начать можно с любых ворот, дальше по стрелкам. after: через сколько секунд после лимузина. */
   race: { after: 40, warn: 12, limit: 75, reach: 5, prizes: [250, 150, 80] },
   /** Секунды: день, сумерки, ночь, рассвет. Ночью ремонт дороже, пеших видно хуже. */
-  day: { light: 130, dusk: 20, night: 80, dawn: 20, pay: 1.25, sight: 0.55, lamp: 5, beam: 16 },
+  day: { light: 130, dusk: 20, night: 80, dawn: 20, pay: 1.25, sight: 0.55, lamp: 5, beam: 22 },
   weather: { first: 60, min: 60, max: 110, fogSight: 0.7, rainGrip: 0.55 },
   market: { reach: 2.6 },
   contract: { pause: 12, limit: 150 },

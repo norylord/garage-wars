@@ -589,6 +589,10 @@ test('лимузин: без желающих уезжает, трос рвёт�
   const g = setup(1), limo = limoLive(g);
   g.run(GAME.limo.stay + 0.1);
   assert.equal(limo.phase, 'wait');
+  // Между лимузинами идёт гонка, и до её конца он ждёт.
+  g.run(GAME.race.after + GAME.race.warn + 0.1);
+  assert.equal(g.state.race.phase, 'live');
+  g.run(GAME.race.limit);
   limoLive(g);
   sit(g, 0, 7, limo.z, Math.PI / 2);
   limo.tow = 0;

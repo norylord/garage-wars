@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import type { Car, GameState, Player } from '../server/state.ts';
 import { CONFIG } from '../shared/config.ts';
-import { darkness, wealth } from '../shared/game.ts';
+import { GAME, darkness, sightNow, wealth } from '../shared/game.ts';
 import { raceGates } from '../shared/map.ts';
 import type { MapDef } from '../shared/map-types.ts';
 import { GARAGE_COLORS, createArmor, createBox, createGarageExtras, createGate, createHandcuffs, createMarket, createSkunkCloud, createToolStars, createWeapon } from './assets/index.ts';
 import type { createEffects } from './effects.ts';
 import type { createRides } from './rides.ts';
 import { createSky, type Beam } from './sky.ts';
+import { createNight, type Glow } from './night.ts';
 
 const dispose = (root: THREE.Object3D) => {
   root.removeFromParent();
@@ -34,7 +35,7 @@ export function createGraffiti(): THREE.Group {
 /** Всё новое на карте: прокачка сервисов и машин, гонка, рынок, скунсы, коробки, наручники, день и ночь. */
 export function createCityView(scene: THREE.Scene, first: MapDef, sun: THREE.DirectionalLight, hemisphere: THREE.HemisphereLight, effects: ReturnType<typeof createEffects>, rides: ReturnType<typeof createRides>) {
   let map = first, dark = 0, rain = 0, fog = 0;
-  const sky = createSky(scene, sun, hemisphere);
+  const sky = createSky(scene, sun, hemisphere), night = createNight(scene);
   const homes = Array.from({ length: CONFIG.maxPlayers }, (_, slot) => {
     const extras = createGarageExtras(GARAGE_COLORS[slot] ?? 0xffffff), cloud = createSkunkCloud(), night = new THREE.Mesh(new THREE.PlaneGeometry(16, 10).rotateX(-Math.PI / 2), shade);
     night.position.y = 0.16;
@@ -67,10 +68,11 @@ export function createCityView(scene: THREE.Scene, first: MapDef, sun: THREE.Dir
   return {
     setMap,
     /** Дневной свет для снимка карты. */
-    noon(focus: THREE.Vector3, camera: THREE.Vector3) { sky.update({ dark: 0, rain: 0, fog: 0 }, focus, camera, [], null, 0); },
+    noon(focus: THREE.Vector3, camera: THREE.Vector3) { sky.update({ dark: 0, rain: 0, fog: 0 }, focus, camera, [], null, 0); night.hide(); },
     get dark() { return dark; },
     clear() {
       sky.hide();
+      night.hide();
       for (const h of homes) h.root.visible = false;
       for (const g of gates) g.root.visible = false;
       market.visible = false;
@@ -122,6 +124,13 @@ export function createCityView(scene: THREE.Scene, first: MapDef, sun: THREE.Dir
         if (r.slot === me.slot) own = beam; else beams.push(beam);
       }
       sky.update({ dark, rain, fog }, focus, camera, beams, own, dt);
+      // Светят: сам игрок чуть-чуть, фонари, сервисы со светом, рынок, магазин и ближайшие ворота гонки.
+      const glows: Glow[] = [{ x: focus.x, z: focus.z, r: sightNow(state) + 1 }, { x: map.shop.building.x, z: map.shop.building.z + 2, r: 9 }];
+      for (const l of map.lights) glows.push({ x: l.x, z: l.z, r: GAME.day.lamp + 1 });
+      map.garages.forEach((g, slot) => { if (!(state.garages.get(String(slot))?.dark! > 0)) glows.push({ x: g.floor.x, z: g.floor.z, r: 11 }); });
+      if (state.market.open) glows.push({ x: state.market.x, z: state.market.z, r: 5 });
+      if (state.race.phase !== 'wait') raceGates(map).forEach((g, i) => { if (me.gate < 0 || i === me.gate) glows.push({ x: g.x, z: g.z, r: 5 }); });
+      night.update(dark, GAME.day.beam + 1, focus, glows, own ? [own, ...beams] : beams);
 
       homes.forEach((h, slot) => {
         const g = playing ? state.garages.get(String(slot)) : undefined;

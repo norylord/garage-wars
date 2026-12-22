@@ -1,3 +1,4 @@
+import { shell } from './shell.ts';
 import { justUpdated } from './update.ts';
 import { onSettings, change, settings, type Quality } from './settings.ts';
 
@@ -75,6 +76,7 @@ export function createMenu(stage: Stage, { leave, freeze }: { leave: () => void;
   motion.addEventListener('click', () => change({ motion: !settings.motion }));
   for (const b of quality) b.addEventListener('click', () => change({ quality: b.dataset.quality as Quality }));
   full.addEventListener('click', async () => {
+    if (shell) return shell.fullscreen(full.getAttribute('aria-pressed') !== 'true');
     try {
       if (document.fullscreenElement) return void await document.exitFullscreen();
       await root.requestFullscreen();
@@ -83,7 +85,8 @@ export function createMenu(stage: Stage, { leave, freeze }: { leave: () => void;
     } catch (e) { console.warn('Полный экран недоступен:', e); }
   });
   const press = (el: HTMLElement, on: boolean) => el.setAttribute('aria-pressed', String(on));
-  document.addEventListener('fullscreenchange', () => press(full, !!document.fullscreenElement));
+  document.addEventListener('fullscreenchange', () => { if (!shell) press(full, !!document.fullscreenElement); });
+  if (shell) { press(full, shell.full); shell.onFullscreen((on) => press(full, on)); }
   onSettings((s) => {
     volume.value = String(Math.round(s.volume * 100));
     volume.style.setProperty('--fill', `${s.muted ? 0 : volume.value}%`);

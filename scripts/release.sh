@@ -1,5 +1,5 @@
 #!/bin/sh
-# npm run release   проверяет и собирает игру на этом Mac, ставит тег версии из package.json и выкладывает архивы в GitHub Releases.
+# npm run release   проверяет и собирает игру на этом Mac, ставит тег версии из package.json и выкладывает установщики в GitHub Releases.
 set -e
 cd "$(dirname "$0")/.."
 tag="v$(node -p 'require("./package.json").version')"
@@ -9,9 +9,7 @@ tag="v$(node -p 'require("./package.json").version')"
 npm run typecheck
 npm test
 npm run pack
-cp "release/Garage Wars Windows.zip" release/Garage-Wars-Windows.zip
-cp "release/Garage Wars macOS.zip" release/Garage-Wars-macOS.zip
 # Тег ставим последним: упавшая сборка не оставит после себя пустую версию.
 git push origin main
-gh release create "$tag" --target "$(git rev-parse HEAD)" --title "$tag" --generate-notes release/Garage-Wars-Windows.zip release/Garage-Wars-macOS.zip
+gh release create "$tag" --target "$(git rev-parse HEAD)" --title "$tag" --generate-notes release/installers/Garage-Wars-Windows-Setup.exe release/installers/Garage-Wars-macOS.dmg
 git fetch -q --tags

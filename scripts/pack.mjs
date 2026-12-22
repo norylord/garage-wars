@@ -1,15 +1,14 @@
 // npm run pack -- --server   только игра и сервер, без приложений
-// npm run pack   собирает приложение для друзей: release/*.zip для macOS (Apple Silicon) и Windows (x64)
+// npm run pack   собирает установщики для друзей: release/installers
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build } from 'vite';
 
 const root = resolve(import.meta.dirname, '..'), out = resolve(root, 'release'), app = resolve(out, 'app');
-// @electron/get ставится вместе с electron, отдельная зависимость не нужна.
-const { downloadArtifact } = await import(createRequire(resolve(root, 'node_modules/electron/install.js')).resolve('@electron/get'));
+const electron = createRequire(import.meta.url)('electron');
 const { version } = JSON.parse(readFileSync(resolve(root, 'node_modules/electron/package.json'), 'utf8'));
 const game = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
 // Одна метка в игре и на сервере: по ней открытая игра узнаёт об обновлении.
@@ -22,7 +21,7 @@ if (!serverOnly && !URL.canParse(gameUrl ?? '')) throw new Error('Нужен а�
 if (!serverOnly && gameUrl.startsWith('https://') && !/^sha256\/.{43}=$/.test(gameCert ?? '')) throw new Error('Нужен отпечаток сертификата: GAME_CERT, его печатает npm run deploy');
 const run = (cmd, ...args) => execFileSync(cmd, args, { stdio: ['ignore', 'ignore', 'inherit'] });
 
-// Готовые архивы не трогаем, если собираем только сервер.
+// Готовые установщики не трогаем, если собираем только сервер.
 rmSync(serverOnly ? app : out, { recursive: true, force: true });
 mkdirSync(app, { recursive: true });
 await build({ configFile: false, define, root: resolve(root, 'client'), logLevel: 'warn', build: { outDir: resolve(app, 'client'), emptyOutDir: true, chunkSizeWarningLimit: 2000 } });
@@ -53,23 +52,35 @@ try {
   rmSync(alone, { recursive: true, force: true });
 }
 
-for (const [platform, arch] of serverOnly ? [] : [['darwin', 'arm64'], ['win32', 'x64']]) {
-  const zip = await downloadArtifact({ version, platform, arch, artifactName: 'electron' });
-  const dir = resolve(out, `Garage Wars ${platform === 'darwin' ? 'macOS' : 'Windows'}`);
-  run('ditto', '-x', '-k', zip, dir);
-  if (platform === 'darwin') {
-    const bundle = resolve(dir, 'Garage Wars.app');
-    renameSync(resolve(dir, 'Electron.app'), bundle);
-    const plist = resolve(bundle, 'Contents/Info.plist');
-    for (const key of ['CFBundleName', 'CFBundleDisplayName']) run('plutil', '-replace', key, '-string', 'Garage Wars', plist);
-    run('plutil', '-replace', 'CFBundleIdentifier', '-string', 'local.garage-wars', plist);
-    cpSync(shell, resolve(bundle, 'Contents/Resources/app'), { recursive: true });
-    // Без подписи Apple Silicon не запустит изменённое приложение. Это локальная подпись, не сертификат Apple.
-    run('codesign', '--force', '--deep', '--sign', '-', bundle);
-  } else {
-    renameSync(resolve(dir, 'electron.exe'), resolve(dir, 'Garage Wars.exe'));
-    cpSync(shell, resolve(dir, 'resources/app'), { recursive: true });
+if (!serverOnly) {
+  // Установщики: .dmg для macOS (Apple Silicon) и .exe для Windows. Собирает их electron-builder, оба на этом Mac.
+  const icon = resolve(shell, 'icon.png');
+  run(electron, resolve(root, 'scripts/icon.mjs'), resolve(root, 'electron/icon.svg'), icon);
+  const { build: pack, Platform, Arch } = await import('electron-builder');
+  await pack({
+    targets: new Map([
+      [Platform.MAC, new Map([[Arch.arm64, ['dmg']]])],
+      [Platform.WINDOWS, new Map([[Arch.x64, ['nsis']]])],
+    ]),
+    publish: 'never',
+    config: {
+      appId: 'local.garage-wars', productName: 'Garage Wars', electronVersion: version, npmRebuild: false, asar: true,
+      directories: { app: shell, output: resolve(out, 'installers') }, files: ['electron/**', 'package.json', '!**/node_modules/**'], // Библиотеки сервера приложению не нужны.
+      // Из языков самого Chromium нужны только два: установщик заметно легче.
+      electronLanguages: ['ru', 'en', 'en-US'],
+      // Без подписи Apple Silicon не запустит приложение. «-» это локальная подпись, не сертификат Apple.
+      mac: { icon, category: 'public.app-category.games', identity: '-', hardenedRuntime: false, gatekeeperAssess: false },
+      dmg: { title: 'Garage Wars', artifactName: 'Garage-Wars-macOS.dmg', contents: [{ x: 150, y: 190 }, { x: 390, y: 190, type: 'link', path: '/Applications' }] },
+      win: { icon },
+      // Как у Discord: двойной клик, установка в профиль без прав администратора, ярлыки и сразу запуск.
+      nsis: { oneClick: true, perMachine: false, createDesktopShortcut: 'always', shortcutName: 'Garage Wars', artifactName: 'Garage-Wars-Windows-Setup.exe', uninstallDisplayName: 'Garage Wars', language: '1049', installerLanguages: ['ru_RU'], differentialPackage: false },
+    },
+  });
+  const { listPackage } = createRequire(import.meta.url)('@electron/asar');
+  const extra = listPackage(resolve(out, 'installers/win-unpacked/resources/app.asar')).filter((f) => !/^[\\/](electron|package\.json)/.test(f));
+  if (extra.length) throw new Error(`Лишнее в приложении: ${extra.slice(0, 5)}`);
+  for (const name of ['Garage-Wars-macOS.dmg', 'Garage-Wars-Windows-Setup.exe']) {
+    if (!existsSync(resolve(out, 'installers', name))) throw new Error(`Не собрался ${name}`);
+    console.log(`Готово: release/installers/${name}`);
   }
-  run('ditto', '-c', '-k', '--keepParent', dir, `${dir}.zip`);
-  console.log(`Готово: ${dir}.zip`);
 }

@@ -12,6 +12,7 @@ import { createSounds } from './sounds.ts';
 import { createMenu } from './menu.ts';
 import { change, onSettings, settings } from './settings.ts';
 import { clearShow } from './show.ts';
+import { load, store } from './shell.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const menu = $('menu'), hud = $('hud'), error = $('error'), status = $('status');
@@ -21,7 +22,8 @@ const codeInput = $<HTMLInputElement>('code');
 const server = new URLSearchParams(location.search).get('server') ?? (import.meta.env.DEV ? `http://${location.hostname}:2567` : location.origin);
 const buttons = [...menu.querySelectorAll('button')];
 
-nameInput.value = localStorage.getItem('name') ?? '';
+nameInput.value = load('name') ?? '';
+nameInput.addEventListener('change', () => store('name', nameInput.value));
 
 const audio = createAudio(), sounds = createSounds(audio);
 const view = createView($<HTMLCanvasElement>('view'), $('labels'), audio);
@@ -99,7 +101,7 @@ async function connect(open: (client: Client, name: string) => Promise<Room<any,
   error.textContent = '';
   buttons.forEach((b) => { b.disabled = true; });
   try {
-    localStorage.setItem('name', nameInput.value);
+    store('name', nameInput.value);
     if (await update(server)) return;
     const joined = await open(new Client(server), nameInput.value);
     room = joined;

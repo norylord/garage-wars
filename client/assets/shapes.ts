@@ -31,6 +31,27 @@ function grassTuft() {
   return geo;
 }
 const tuft=grassTuft();
+// One silhouette per frond, with three pairs of pointed leaflets along its spine.
+function fernFrond() {
+  const vertices: number[] = [];
+  for (let k=0;k<3;k++) {
+    const z=k*.21, y=Math.sin(z*2.7)*.34, width=.19-k*.034;
+    const nextY=Math.sin((z+.21)*2.7)*.34;
+    vertices.push(-.022,y,z, 0,nextY,z+.25, .022,y,z);
+    for (const side of [-1,1]) {
+      const tip=[side*width,nextY+.018,z+.29];
+      const base=[0,y,z], end=[0,nextY,z+.22];
+      if (side===1) vertices.push(...base,...end,...tip);
+      else vertices.push(...tip,...end,...base);
+    }
+  }
+  vertices.push(-.041,.32,.61, 0,.26,.88, .041,.32,.61);
+  const geo=new BufferGeometry();
+  geo.setAttribute('position',new Float32BufferAttribute(vertices,3));
+  geo.computeVertexNormals();
+  return geo;
+}
+const frond=fernFrond();
 const material = new MeshStandardMaterial({ flatShading: true, roughness: .88 });
 const transform = new Object3D(), frame = new Object3D();
 
@@ -45,9 +66,9 @@ export class Parts {
   }
   private base = new Matrix4();
   private batches = new Map<BufferGeometry, { matrix: Matrix4; color: number }[]>();
-  part(shape: 'box'|'drum'|'taper'|'round'|'cabin'|'rock'|'ring'|'needle'|'leaf'|'stem'|'tuft', color: number,
+  part(shape: 'box'|'drum'|'taper'|'round'|'cabin'|'rock'|'ring'|'needle'|'leaf'|'stem'|'tuft'|'frond', color: number,
        x: number, y: number, z: number, w: number, h: number, d: number, rx = 0, ry = 0, rz = 0) {
-    const geometry = { tuft, box, cabin, needle, leaf, stem, drum: barrel, taper: cone, round, rock, ring }[shape];
+    const geometry = { frond, tuft, box, cabin, needle, leaf, stem, drum: barrel, taper: cone, round, rock, ring }[shape];
     transform.position.set(x, y, z);
     transform.scale.set(w, h, d);
     transform.rotation.set(rx, ry, rz);

@@ -1,5 +1,6 @@
 import { Group, MeshStandardMaterial } from 'three';
 import type { CarKind, CharacterModel, ItemKind, ToolKind } from './types.ts';
+import { GARAGE_COLORS } from './world.ts';
 import { Parts, gold, ink, ivory, rubber, steel } from './shapes.ts';
 
 export function createCar(kind: CarKind) {
@@ -121,15 +122,53 @@ export function createCharacter(color: number): CharacterModel {
   body.box(gold, 0, .035, .21, .115, .065, .028);
   body.part('round', skin, 0, .655, .018, .45, .48, .42);
   body.part('round', color, 0, .806, 0, .49, .29, .46);
-  body.box(color, 0, .8, .185, .43, .068, .27);
-  for (const s of [-1,1]) body.box(ink, s*.087, .676, .216, .038, .046, .023);
-  body.box(0x69453a, 0, .577, .213, .19, .052, .037);
+  switch (GARAGE_COLORS.indexOf(color)) {
+    case 1: // Hard hat with a raised spine.
+      body.box(color,0,.81,.02,.57,.07,.53);
+      body.box(ivory,0,.926,-.01,.08,.11,.39);
+      break;
+    case 2: // Knit cap and pompom.
+      body.part('round',color,0,.89,0,.47,.29,.45);
+      body.part('round',ivory,0,1.06,0,.2,.2,.2);
+      break;
+    case 3: // Bush hat.
+      body.part('round',color,0,.808,.01,.75,.084,.64);
+      body.box(0x684d38,0,.869,0,.44,.066,.36);
+      break;
+    case 4: // Ear defenders and headband.
+      body.box(ink,0,.923,0,.55,.084,.16);
+      for (const s of [-1,1]) body.part('round',gold,s*.25,.776,0,.19,.3,.22);
+      break;
+    case 5: // Knotted headscarf.
+      for (const s of [-1,1])
+        body.part('box',color,s*.22,.91,-.085,.14,.29,.11,0,0,-s*.75);
+      break;
+    case 6: // Welding mask tipped up above the brow.
+      body.part('box',color,0,.93,.12,.49,.39,.09,-.52);
+      body.part('box',ink,0,.95,.17,.34,.14,.04,-.52);
+      break;
+    case 7: // Side cap with a sloping crown.
+      body.part('box',color,0,.916,-.02,.29,.20,.47,-.22,0,-.16);
+      body.box(gold,-.15,.88,.12,.063,.078,.045);
+      break;
+    default:
+      body.box(color,0,.8,.185,.46,.068,.32);
+  }
+  body.box(ink,0,.702,.204,.41,.109,.066);
+  for (const s of [-1,1]) {
+    body.box(0x88d7db,s*.10,.705,.246,.13,.065,.025);
+    body.part('box',0x604138,s*.063,.585,.216,.148,.053,.041,0,0,s*.19);
+  }
+  body.box(0x845431,-.195,.044,.135,.134,.18,.16);
+  body.box(steel,-.206,.16,.15,.046,.16,.059);
+  body.box(gold,-.15,.145,.16,.057,.12,.058);
   pivot.add(body.finish());
   function limb(s: number, arm: boolean) {
     const p = new Parts();
     if (arm) {
       p.box(ivory, 0, -.085, 0, .195, .23, .235);
       p.box(skin, 0, -.253, .018, .143, .2, .16);
+      p.box(color, 0, -.312, .036, .17, .043, .184);
       p.box(ink, 0, -.366, .042, .167, .15, .19);
     } else {
       p.box(color, 0, -.27, 0, .19, .54, .24);

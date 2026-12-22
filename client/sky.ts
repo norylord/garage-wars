@@ -106,12 +106,12 @@ export function createSky(scene: THREE.Scene, sun: THREE.DirectionalLight, sky: 
   let lamps: THREE.InstancedMesh | undefined;
   const headlight = lightMaterial(true, 0xffe6aa);
   // UV y increases towards the wide end (+Z).
-  const footprint = new THREE.PlaneGeometry(5.4, 9).rotateX(Math.PI / 2).translate(0, 0, 6.35);
+  const footprint = new THREE.PlaneGeometry(11, 18).rotateX(Math.PI / 2).translate(0, 0, 10.85);
   headlight.side = THREE.DoubleSide;
   const cones = new THREE.InstancedMesh(footprint, headlight, 8);
   cones.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   cones.frustumCulled = false;
-  const spot = new THREE.SpotLight(0xffe9ba, 68, 16, .37, .7, 1.6);
+  const spot = new THREE.SpotLight(0xffe9ba, 170, 26, .46, .6, 1.5);
   // Low open cone, seen edge-on as well as from above. Fade its wide end.
   const shell = new THREE.ConeGeometry(1, 1, 20, 1, true);
   const shellColors = new Float32Array(shell.attributes.position!.count * 4).fill(1);
@@ -144,6 +144,7 @@ export function createSky(scene: THREE.Scene, sun: THREE.DirectionalLight, sky: 
       stamp.updateMatrix();
       lamps.setMatrixAt(2 * i + 1, stamp.matrix);
     }
+    lamps.renderOrder = 6; // Огонёк виден и сквозь темноту.
     group.add(lamps);
   }
 
@@ -166,10 +167,10 @@ export function createSky(scene: THREE.Scene, sun: THREE.DirectionalLight, sky: 
     }
     const dusk = Math.min(dark * 2, 1), night = Math.max(0, dark * 2 - 1);
     sun.color.copy(palette.sun).lerp(palette.sunset, dusk).lerp(palette.moon, night).lerp(palette.cloud, wet * .36);
-    sun.intensity = mix(2.5, .63, dark) * (1 - .3 * wet);
+    sun.intensity = mix(2.5, 1.25, dark) * (1 - .3 * wet);
     sky.color.copy(palette.sky).lerp(palette.dusk, dusk).lerp(palette.night, night).lerp(palette.cloud, wet * .2);
     sky.groundColor.copy(palette.earth).lerp(palette.shade, dark);
-    sky.intensity = mix(1.15, .55, dark);
+    sky.intensity = mix(1.15, .95, dark);
     background.copy(palette.grass).lerp(palette.horizon, dark).lerp(palette.mist, (1 - .87 * dark) * (.5 * haze + .1 * wet));
     fog.color.copy(background);
     const depth = focus.distanceTo(camera), range = Math.hypot(camera.x - focus.x, camera.z - focus.z) / Math.max(1, depth);
@@ -199,7 +200,7 @@ export function createSky(scene: THREE.Scene, sun: THREE.DirectionalLight, sky: 
     }
     cones.visible = cones.count > 0;
     cones.instanceMatrix.needsUpdate = cones.visible;
-    headlight.opacity = .13 + .48 * dark;
+    headlight.opacity = .1 + .22 * dark;
     rain.update(wet, focus, dt);
   }
   function hide() {

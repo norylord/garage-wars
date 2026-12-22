@@ -105,8 +105,13 @@ export function meadowMaterial(map: MapDef) {
     float seam = abs(meadowNoise(uv*vec2(1.25,2.1))-.5);
     float cracks = (1.-smoothstep(.014,.04+aa*.65,seam))*smoothstep(.5,.75,grain);
     soil *= 1.-.32*cracks*detail;
-    float wet = smoothstep(.63,.78,meadowNoise(uv*vec2(.55,1.2))+.10*rut);
+    float basin = meadowNoise(uv*vec2(.55,1.2))+.10*rut;
+    float wet = smoothstep(.63,.78,basin);
     soil = mix(soil,vec3(.122,.073,.042)+.04*grain,wet*(.22+.58*rut));
+    // Shallow sky reflections collect in the deepest patches of wet dirt.
+    float puddle = smoothstep(.82,.85+aa*.12,basin)*smoothstep(.2,.8,-edge);
+    float glint = smoothstep(.83,.86,basin)*(1.-smoothstep(.86,.90,basin));
+    soil = mix(soil,vec3(.112,.177,.169)+glint*vec3(.092,.116,.100),puddle*.85);
     soil *= .74+.26*smoothstep(.04,.44,-edge);
     vec3 terrain = mix(soil,grass,sod);
     float lampDistance = 100.;

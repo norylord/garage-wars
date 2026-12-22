@@ -104,3 +104,23 @@ test('лишнюю комнату сервер не создаёт, а посл�
   rooms.push(await client().create('garage', { name: 'x' }));
   for (const r of rooms) await r.leave();
 });
+
+test('хозяин настраивает длительность и ботов, живой игрок вытесняет бота', async () => {
+  const a = await client().create<GameState>('garage', { name: 'Аня' });
+  await until(() => a.state?.players?.size === 1, 'вошла');
+  for (const bad of [7, '10', null, 1e9]) a.send('length', bad);
+  a.send('length', 60);
+  for (let i = 0; i < 9; i++) a.send('bot', true);
+  await until(() => a.state.players.size === CONFIG.maxPlayers && a.state.length === 3600, 'семь ботов и час');
+  assert.equal(a.state.host, a.sessionId);
+  const b = await client().joinById<GameState>(a.roomId, { name: 'Боря' });
+  await until(() => [...a.state.players.values()].some((p) => p.name === 'Боря'), 'место нашлось');
+  b.send('length', 10);
+  b.send('bot', false);
+  await new Promise((r) => setTimeout(r, 150));
+  assert.deepEqual([a.state.length, a.state.players.size], [3600, CONFIG.maxPlayers], 'гость ничего не меняет');
+  assert.equal(new Set([...a.state.players.values()].map((p) => p.slot)).size, CONFIG.maxPlayers);
+  await a.leave();
+  await until(() => b.state.host === b.sessionId, 'хозяин человек, а не бот');
+  await b.leave();
+});
