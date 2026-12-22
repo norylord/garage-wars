@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { defineRoom, defineServer } from 'colyseus';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { GarageRoom } from './GarageRoom.ts';
+import { serveTls } from './tls.ts';
 
 const port = Number(process.env.PORT) || 2567;
 // В собранном приложении сервер сам отдаёт файлы игры, в разработке это делает Vite.
@@ -18,4 +20,6 @@ const server = defineServer({
   },
 });
 await server.listen(port, process.env.HOST);
+const { TLS_DIR, TLS_PORT } = process.env;
+if (TLS_DIR) serveTls(readFileSync(`${TLS_DIR}/key.pem`), readFileSync(`${TLS_DIR}/cert.pem`), Number(TLS_PORT) || 8080, port);
 console.log(`Сервер готов: порт ${port}`);

@@ -17,8 +17,9 @@ const define = { 'process.env.BUILD': JSON.stringify(`${game.version}-${Date.now
 const serverOnly = process.argv.includes('--server');
 const env = resolve(root, '.env');
 if (existsSync(env)) process.loadEnvFile(env);
-const gameUrl = process.env.GAME_URL;
+const { GAME_URL: gameUrl, GAME_CERT: gameCert } = process.env;
 if (!serverOnly && !URL.canParse(gameUrl ?? '')) throw new Error('Нужен адрес сервера: GAME_URL в .env, образец в .env.example');
+if (!serverOnly && gameUrl.startsWith('https://') && !/^sha256\/.{43}=$/.test(gameCert ?? '')) throw new Error('Нужен отпечаток сертификата: GAME_CERT, его печатает npm run deploy');
 const run = (cmd, ...args) => execFileSync(cmd, args, { stdio: ['ignore', 'ignore', 'inherit'] });
 
 // Готовые архивы не трогаем, если собираем только сервер.
@@ -33,7 +34,7 @@ writeFileSync(resolve(app, 'package.json'), JSON.stringify({ name: 'garage-wars'
 // В приложении только окно: саму игру оно открывает с сервера.
 const shell = resolve(out, 'shell');
 cpSync(resolve(root, 'electron'), resolve(shell, 'electron'), { recursive: true });
-writeFileSync(resolve(shell, 'package.json'), JSON.stringify({ name: 'garage-wars', productName: 'Garage Wars', version: game.version, type: 'module', main: 'electron/main.js', gameUrl }));
+writeFileSync(resolve(shell, 'package.json'), JSON.stringify({ name: 'garage-wars', productName: 'Garage Wars', version: game.version, type: 'module', main: 'electron/main.js', gameUrl, gameCert }));
 
 // Вне проекта рядом нет node_modules, как и у друзей: сервер обязан запуститься и создать комнату.
 const alone = mkdtempSync(join(tmpdir(), 'garage-wars-')), port = 2597;

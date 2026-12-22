@@ -6,9 +6,10 @@ services:
     command: node server/index.mjs
     working_dir: /app
     user: node
-    volumes: ["./app:/app:ro"]
-    environment: { PORT: "2567", CLIENT_DIR: /app/client, NODE_ENV: production }
-    ports: ["2567:2567"]
+    volumes: ["./app:/app:ro", "./tls:/tls:ro"]
+    environment: { PORT: "2567", CLIENT_DIR: /app/client, NODE_ENV: production, TLS_DIR: /tls, TLS_PORT: "8080" }
+    # 8080 зашифрован, им пользуется приложение. 2567 оставлен для архивов до версии 0.3.0.
+    ports: ["2567:2567", "8080:8080"]
     restart: unless-stopped
     init: true
     read_only: true
