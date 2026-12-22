@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Garage Wars · Звуковой стенд</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.45 system-ui,sans-serif; background: #19221f; color: #f4eedf; }
+    body { max-width: 960px; margin: auto; padding: 32px 18px 56px; }
+    header { border-bottom: 4px solid #efa74b; padding-bottom: 16px; }
+    h1 { margin: 0; font-size: clamp(26px,5vw,44px); } h2 { margin-bottom: 10px; font-size: 20px; }
+    .controls { display: flex; flex-wrap: wrap; align-items: end; gap: 18px; padding: 20px 0; }
+    label { display: grid; gap: 4px; } input { accent-color: #efa74b; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(140px,1fr)); gap: 8px; }
+    button { font: inherit; text-align: left; background: #2a3831; color: inherit; border: 1px solid #627265; border-radius: 6px; padding: 9px 12px; cursor: pointer; }
+    button:hover { border-color: #efa74b; } button[aria-pressed=true], button:active { background: #efd095; color: #19221f; }
+    small { display: block; opacity: .7; font: 12px monospace; }
+  </style>
+</head>
+<body>
+  <header><h1>Звуковой стенд Garage Wars</h1></header>
+  <div class="controls">
+    <label>Громкость <input id="volume" type="range" min="0" max="1" step=".01" value=".8"></label>
+    <label>Панорама <input id="pan" type="range" min="-1" max="1" step=".01" value="0"></label>
+    <label>Обороты / визг <input id="rate" type="range" min="0" max="1" step=".01" value=".45"></label>
+    <button id="mute" aria-pressed="false">Без звука</button>
+  </div>
+  <h2>Циклы</h2><p>Кнопка включает цикл, повторное нажатие даёт ему затихнуть. Можно включить несколько сразу.</p><div class="grid" id="loops"></div>
+  <h2>События</h2><div class="grid" id="sounds"></div>
+  <script type="module">
+    import { createAudio } from './audio.ts';
+    const audio = createAudio();
+    for (const event of ['pointerdown', 'keydown']) window.addEventListener(event, audio.unlock, {capture: true});
+    const sounds = {
+      step:'Шаг', pick:'Взять', drop:'Уронить', putBack:'На стойку', install:'Установка', cash:'Касса',
+      fail:'Неудача', push:'Толчок', fall:'Падение', steal:'Кража', break:'Поломка', alarm:'Тревога',
+      camera:'Камера', sign:'Табличка', crash:'Столкновение', wheelOff:'Слетело колесо', fly:'Полёт',
+      splat:'В лужу', trap:'Капкан', lock:'Замок', horn:'Клаксон', limoSoon:'Лимузин скоро',
+      limoLive:'Лимузин прибыл', hook:'Зацепить', unhook:'Отцепить', win:'Победа',
+      roundStart:'Старт раунда', roundEnd:'Конец раунда', tick:'Таймер', click:'Кнопка'
+    };
+    const loops = {engine:'Хот-род', skid:'Занос', repair:'Ремонт', siren:'Сирена', rats:'Крысы', nitro:'Нитро', forest:'Лес'};
+    const get = id => document.getElementById(id);
+    const place = () => ({volume: get('volume').valueAsNumber, pan: get('pan').valueAsNumber});
+    const active = new Map();
+    let frame = 0;
+    function update() {
+      for (const name of active.keys()) audio.loop(name, name, place(), get('rate').valueAsNumber);
+      frame = active.size ? requestAnimationFrame(update) : 0;
+    }
+    function buttons(group, labels, isLoop) {
+      for (const [name, label] of Object.entries(labels)) {
+        const button = document.createElement('button'), code = document.createElement('small');
+        button.textContent = label;
+        code.textContent = name;
+        button.append(code);
+        if (isLoop) button.setAttribute('aria-pressed', 'false');
+        button.onclick = () => {
+          audio.unlock();
+          if (!isLoop) return audio.play(name, place());
+          if (active.has(name)) active.delete(name); else active.set(name, button);
+          button.setAttribute('aria-pressed', String(active.has(name)));
+          if (!frame) update();
+        };
+        get(group).append(button);
+      }
+    }
+    buttons('sounds', sounds, false);
+    buttons('loops', loops, true);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) return;
+      for (const button of active.values()) button.setAttribute('aria-pressed','false');
+      active.clear();
+      cancelAnimationFrame(frame);
+      frame = 0;
+    });
+    get('mute').onclick = () => {
+      audio.muted = !audio.muted;
+      get('mute').setAttribute('aria-pressed', String(audio.muted));
+    };
+  </script>
+</body>
+</html>

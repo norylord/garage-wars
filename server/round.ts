@@ -1,0 +1,794 @@
+import { GADGETS, GAME, GOODS, JOBS, appeal, atDump, atShop, carRect, findAction, inYard, isBlind, rackSpot, rectDistance, type Action, type ActionKey } from '../shared/game.ts';
+import { CONFIG } from '../shared/config.ts';
+import type { MapDef, Point, Rect } from '../shared/map-types.ts';
+import { RIDE, TOW, collide, onAxis, parkingSpot, stepRide, touch, tow, type RideMotion } from '../shared/ride.ts';
+import { resolveMap } from '../shared/sim.ts';
+import { place } from '../shared/map.ts';
+import { arrive, enterBay, leaveBay, leaveQueue, type Waypoint } from './routes.ts';
+import { Car, Garage, Hazard, Item, Result, Ride, type GameState, type Player } from './state.ts';
+
+/** Сообщение владельцу сервиса. */
+export type Notify = (slot: number, text: string, good: boolean) => void;
+
+const slots = [0, 1, 2] as const;
+
+/** Нажатая клавиша. done: действие выполнено, для следующего нужно нажать заново. */
+interface Hold { key: ActionKey; target: string; time: number; done: boolean }
+
+const ALARMS: Partial<Record<Action['type'], (tool: string) => string>> = {
+  steal: (tool) => `У тебя воруют ${tool}!`,
+  break: (tool) => `У тебя ломают ${tool}!`,
+  poach: () => 'У тебя переманивают клиента!',
+  close: () => 'Тебе вешают «Закрыто»!',
+  unplug: () => 'Тебе отключают камеру!',
+  rats: () => 'Тебе подкидывают крыс!',
+  loosen: () => 'кто-то крутится у твоей машины!',
+};
+
+/** Правила раунда. Не знает о сети, поэтому проверяется обычными тестами. */
+export class Round {
+  private routes = new Map<string, Waypoint[]>();
+  private holding = new Map<string, Hold>();
+  /** Сервисы, чей хозяин сейчас под капотом и ничего не видит. */
+  private blind = new Set<number>();
+  /** Что хозяин узнает, когда вылезет. */
+  private pending: { slot: number; text: string }[] = [];
+  /** Время удачных подлянок по сервисам: по ним приезжает патруль. */
+  private pranks = new Map<number, number[]>();
+  /** Кого патруль уже предупредил: «сервис:игрок». */
+  private warned = new Set<string>();
+  private rideMotion = new Map<number, RideMotion & { strain: number; by: string; slick: number }>();
+  private handbrakes = new Set<string>();
+  private boosts = new Set<string>();
+  /** Трос сначала длинный и подтягивается, чтобы лимузин не прыгал к машине. */
+  private rope: number = TOW.rope;
+  private limoMotion: RideMotion = { vx: 0, vz: 0, spin: 0 };
+  /** Где были машины клиентов тик назад: по этому считается их скорость. */
+  private traffic = new Map<string, Point>();
+  /** Отбрасывает игрока. Скорости пешеходов хранит комната. */
+  launch: (id: string, vx: number, vz: number) => void = () => {};
+  private nextId = 0;
+  private spawnIn = 0;
+  private decayIn = 0;
+  private readonly state: GameState;
+  map: MapDef;
+  private readonly notify: Notify;
+  private readonly random: () => number;
+  private readonly seconds: number;
+
+  constructor(state: GameState, map: MapDef, notify: Notify = () => {}, random = Math.random, seconds: number = GAME.roundSeconds) {
+    this.state = state;
+    this.map = map;
+    this.notify = notify;
+    this.random = random;
+    this.seconds = seconds;
+  }
+
+  private get playing() { return this.state.phase === 'playing'; }
+  private cars() { return [...this.state.cars.values()]; }
+  private items() { return [...this.state.items.values()]; }
+  private garage(slot: number) { return this.state.garages.get(String(slot)); }
+  private slotName(slot: number) { return this.players().find((p) => p.slot === slot)?.name ?? 'соперник'; }
+  private players() { return [...this.state.players.values()]; }
+  held(id: string) { return this.items().find((i) => i.place === 'held' && i.holder === id); }
+
+  /** Меняет карту между раундами. Всё, что стояло на старой, убирается. */
+  setMap(map: MapDef) {
+    if (map === this.map) return;
+    this.map = map;
+    this.clear();
+  }
+
+  private clear() {
+    this.state.cars.clear();
+    this.state.items.clear();
+    this.state.garages.clear();
+    this.state.rides.clear();
+    this.rideMotion.clear();
+    this.boosts.clear();
+    this.traffic.clear();
+    this.state.hazards.clear();
+    Object.assign(this.state.limo, { phase: 'wait', timer: GAME.limo.first, tow: -1, progress: 0, number: 0, pay: GAME.limo.pay[0] });
+    this.routes.clear();
+    this.holding.clear();
+    this.blind.clear();
+    this.pending = [];
+    this.pranks.clear();
+    this.warned.clear();
+  }
+
+  start() {
+    this.clear();
+    this.state.results.clear();
+    for (const p of this.players()) {
+      const { spawn } = this.map.garages[p.slot]!;
+      Object.assign(p, { x: spawn.x, z: spawn.z, stun: 0, immunity: 0, money: 0, rating: GAME.rating.start, working: false, act: '', hold: 0, driving: false, fly: 0 });
+      const ride = new Ride();
+      Object.assign(ride, { slot: p.slot, ...parkingSpot(this.map, p.slot) });
+      this.state.rides.set(String(p.slot), ride);
+      this.rideMotion.set(p.slot, { vx: 0, vz: 0, spin: 0, strain: 0, by: '', slick: 0 });
+      const garage = new Garage();
+      garage.slot = p.slot;
+      this.state.garages.set(String(p.slot), garage);
+      JOBS.forEach((_, job) => {
+        const item = this.addItem('tool', job, p.slot);
+        Object.assign(item, rackSpot(this.map, p.slot, job));
+      });
+    }
+    this.spawnIn = GAME.firstSpawn;
+    this.decayIn = GAME.rating.decayEvery;
+    this.state.timeLeft = this.seconds;
+    this.state.phase = 'playing';
+  }
+
+  private addItem(kind: string, job: number, owner: number): Item {
+    const item = new Item();
+    Object.assign(item, { id: `i${this.nextId++}`, kind, job, owner });
+    this.state.items.set(item.id, item);
+    return item;
+  }
+
+  /** Стоящие машины непроходимы, едущие нет: иначе они запирали бы игроков. */
+  obstacles(): Rect[] {
+    return this.cars().filter((c) => c.parked).map(carRect);
+  }
+
+  use(id: string, key: ActionKey, down: boolean) {
+    if (!down) {
+      if (this.holding.get(id)?.key === key) this.holding.delete(id);
+      return;
+    }
+    const player = this.state.players.get(id);
+    if (!player || !this.playing || player.stun > 0) return;
+    const hold: Hold = { key, target: '', time: 0, done: false };
+    this.holding.set(id, hold);
+    const action = this.action(key, id, player);
+    if (action?.seconds !== 0) return;
+    this.perform(id, player, action);
+    hold.done = true;
+  }
+
+  release(id: string) { this.holding.delete(id); this.handbrakes.delete(id); this.boosts.delete(id); }
+
+  nitro(id: string, down: boolean) { if (down) this.boosts.add(id); else this.boosts.delete(id); }
+
+  handbrake(id: string, down: boolean) { if (down) this.handbrakes.add(id); else this.handbrakes.delete(id); }
+
+  /** Выполняет завершённое действие. Ремонт машины завершается в work: у него свой прогресс. */
+  private perform(id: string, player: Player, action: Action) {
+    const item = action.item && this.state.items.get(action.item.id);
+    const car = action.car && this.state.cars.get(action.car.id);
+    const victim = action.victim ?? -1, tool = JOBS[item?.job ?? action.job ?? 0]!.toolName;
+    switch (action.type) {
+      case 'pick':
+        Object.assign(item!, { place: 'held', holder: id });
+        // Поднятый с земли инструмент становится своим.
+        if (item!.kind === 'tool') item!.owner = player.slot;
+        break;
+      case 'putBack':
+        Object.assign(item!, { place: 'rack', holder: '', ...rackSpot(this.map, player.slot, item!.job) });
+        break;
+      case 'install':
+        car!.premium = true;
+        this.state.items.delete(item!.id);
+        this.notify(player.slot, `Крутая деталь установлена. Почини: ${tool}`, true);
+        break;
+      case 'steal':
+        Object.assign(item!, { place: 'held', holder: id, owner: player.slot });
+        this.unlock(victim);
+        this.pranked(victim);
+        this.tell(victim, `${player.name} украл ${tool}. Догони и толкни или найди замену на свалке`);
+        break;
+      case 'break':
+        Object.assign(item!, { broken: true, fix: 0 });
+        this.notify(player.slot, `Готово: ${tool} сломан`, true);
+        this.unlock(victim);
+        this.pranked(victim);
+        this.tell(victim, `${player.name} сломал ${tool}. Почини его на стойке`);
+        break;
+      case 'fix':
+        Object.assign(item!, { broken: false, fix: 0 });
+        this.notify(player.slot, `Инструмент починен: ${tool}`, true);
+        break;
+      case 'replace': {
+        // Иначе свой же брошенный инструмент давал бы бесплатный дубль.
+        for (const i of this.items())
+          if (i.kind === 'tool' && i.job === action.job && i.owner === player.slot) this.state.items.delete(i.id);
+        Object.assign(this.addItem('tool', action.job!, player.slot), { place: 'held', holder: id });
+        break;
+      }
+      case 'poach': this.poach(car!, player); break;
+      case 'close':
+        this.garage(victim)!.closed = GAME.prank.closedFor;
+        this.notify(player.slot, `${this.slotName(victim)}: сервис закрыт на ${GAME.prank.closedFor} с`, true);
+        this.pranked(victim);
+        this.tell(victim, 'Сервис закрыт, клиенты не едут. Переверни табличку у входа');
+        break;
+      case 'open': this.reopen(this.garage(player.slot)!); break;
+      case 'mount':
+        this.state.items.delete(item!.id);
+        this.garage(player.slot)!.camera = 1;
+        this.notify(player.slot, 'Камера работает: предупредит, даже когда чинишь', true);
+        break;
+      case 'plug':
+        this.garage(player.slot)!.camera = 1;
+        this.notify(player.slot, 'Камера снова работает', true);
+        break;
+      case 'enter': {
+        const ride = this.state.rides.get(String(player.slot))!;
+        ride.driver = id;
+        player.driving = true;
+        break;
+      }
+      case 'exit': this.exitRide(player); break;
+      case 'loosen': {
+        const ride = this.state.rides.get(String(victim))!;
+        ride.loose = true;
+        Object.assign(this.rideMotion.get(victim)!, { strain: 0, by: id });
+        this.notify(player.slot, 'Болты откручены. Жди, пока разгонится', true);
+        break;
+      }
+      case 'check': {
+        const ride = this.state.rides.get(String(player.slot))!;
+        this.notify(player.slot, ride.loose ? 'Болты были откручены! Затянул' : 'Болты затянуты, всё в порядке', true);
+        if (ride.loose) Object.assign(ride, { loose: false, guard: RIDE.guard });
+        break;
+      }
+      case 'rebolt':
+        Object.assign(this.state.rides.get(String(player.slot))!, { broken: false, guard: RIDE.guard });
+        this.notify(player.slot, 'Колесо на месте, можно ехать', true);
+        break;
+      case 'pour': {
+        this.state.items.delete(item!.id);
+        // Пеший льёт перед собой, водитель оставляет лужу позади.
+        const at = onAxis(player, player.driving ? -3.2 : GAME.puddle.ahead);
+        this.addHazard('puddle', player.slot, at, GAME.puddle.uses, GAME.puddle.limit);
+        break;
+      }
+      case 'trap':
+        this.state.items.delete(item!.id);
+        this.addHazard('trap', player.slot, player, 1, GAME.trap.limit);
+        this.notify(player.slot, 'Капкан взведён. Своих не трогает', true);
+        break;
+      case 'rats':
+        this.state.items.delete(item!.id);
+        this.addHazard('rats', victim, player, 1, 1);
+        this.notify(player.slot, `${this.slotName(victim)}: в сервисе крысы, клиенты разбегаются`, true);
+        this.pranked(victim);
+        this.tell(victim, 'В сервисе крысы, клиенты едут реже. Прогони их');
+        break;
+      case 'lock':
+        this.state.items.delete(item!.id);
+        this.garage(player.slot)!.lock = true;
+        this.notify(player.slot, `Замок на стойке: вору нужно на ${GAME.lock.delay} с больше`, true);
+        break;
+      case 'chase':
+        this.garage(player.slot)!.ratsGuard = GAME.rats.guard;
+        this.notify(player.slot, 'Крысы убежали', true);
+        this.state.hazards.delete(action.hazard!.id);
+        break;
+      case 'clean': case 'disarm': this.state.hazards.delete(action.hazard!.id); break;
+      case 'hook': {
+        const { limo } = this.state, hitch = onAxis(this.state.rides.get(String(player.slot))!, -TOW.rear);
+        const [end] = [1, -1].map((side) => { const p = onAxis(limo, TOW.nose * side); return { side, far: Math.hypot(p.x - hitch.x, p.z - hitch.z) }; }).sort((a, b) => a.far - b.far);
+        this.rope = Math.max(TOW.rope, end!.far);
+        Object.assign(limo, { tow: player.slot, end: end!.side });
+        this.announce(`${player.name} тащит золотой лимузин! Тарань`, false, player.slot);
+        this.notify(player.slot, 'Подцепил! Тащи к своему сервису', true);
+        break;
+      }
+      case 'unhook':
+        this.freeLimo();
+        this.notify(player.slot, 'Трос отцеплен', true);
+        break;
+      case 'unplug':
+        this.garage(victim)!.camera = 2;
+        this.notify(player.slot, 'Камера отключена', true);
+        // Последний сигнал камеры доходит всегда.
+        this.notify(victim, 'Камера отключена! Включи её у задней стены', false);
+        break;
+    }
+  }
+
+  private exitRide(player: Player) {
+    const ride = this.state.rides.get(String(player.slot));
+    if (!ride) return;
+    ride.driver = '';
+    player.driving = false;
+    if (this.state.limo.tow === player.slot) this.freeLimo();
+    // Выходит на ту сторону, где свободнее.
+    const spots = [1, -1].map((s) => {
+      const want = { x: ride.x + Math.cos(ride.angle) * 1.5 * s, z: ride.z - Math.sin(ride.angle) * 1.5 * s }, got = { ...want };
+      resolveMap(got, this.map);
+      return { got, moved: Math.hypot(got.x - want.x, got.z - want.z) };
+    });
+    Object.assign(player, spots.sort((a, b) => a.moved - b.moved)[0]!.got);
+  }
+
+  private unlock(slot: number) { const garage = this.garage(slot); if (garage) garage.lock = false; }
+
+  private addHazard(kind: string, slot: number, at: Point, uses: number, limit: number) {
+    const same = [...this.state.hazards.values()].filter((h) => h.kind === kind && h.slot === slot);
+    // Самая старая ловушка уступает место новой, иначе карту можно залить маслом.
+    if (same.length >= limit) this.state.hazards.delete(same[0]!.id);
+    const hazard = new Hazard(), spot = { x: at.x, z: at.z };
+    resolveMap(spot, this.map);
+    Object.assign(hazard, { id: `h${this.nextId++}`, kind, slot, uses, ...spot });
+    this.state.hazards.set(hazard.id, hazard);
+  }
+
+  private wear(hazard: Hazard) { if (--hazard.uses <= 0) this.state.hazards.delete(hazard.id); }
+
+  /** Лужи и капканы под ногами и колёсами. */
+  hazards() {
+    if (!this.playing) return;
+    const { puddle, trap } = GAME;
+    for (const h of this.state.hazards.values()) {
+      if (h.kind === 'rats') continue;
+      const near = (p: Point, radius: number) => Math.hypot(p.x - h.x, p.z - h.z) < radius;
+      for (const [id, p] of this.state.players) {
+        if (h.uses <= 0) break;
+        if (p.driving || p.fly > 0 || p.stun > 0 || p.immunity > 0 || !near(p, h.kind === 'trap' ? trap.radius : puddle.radius)) continue;
+        if (h.kind === 'trap') {
+          if (p.slot === h.slot) continue;
+          this.throwPlayer(id, p, 0, 0, trap.stun);
+          p.fly = 0;
+          this.notify(h.slot, `${p.name} в твоём капкане!`, true);
+          this.notify(p.slot, 'Ты угодил в капкан', false);
+        } else if (p.speed > 0) {
+          this.throwPlayer(id, p, Math.sin(p.angle) * 12, Math.cos(p.angle) * 12, puddle.stun);
+          p.fly = 0;
+        } else continue;
+        this.wear(h);
+      }
+      if (h.kind !== 'puddle') continue;
+      for (const ride of this.state.rides.values()) {
+        const m = this.rideMotion.get(ride.slot)!;
+        if (h.uses <= 0) break;
+        if (m.slick > 0 || Math.hypot(m.vx, m.vz) < 4 || !near(ride, puddle.radius + 0.9)) continue;
+        m.slick = RIDE.slick;
+        m.spin = (this.random() < 0.5 ? -1 : 1) * RIDE.slickSpin;
+        this.wear(h);
+      }
+    }
+  }
+
+  private announce(text: string, good: boolean, except = -1) {
+    for (const p of this.players()) if (p.slot !== except) this.notify(p.slot, text, good);
+  }
+
+  private freeLimo() { this.state.limo.tow = -1; }
+
+  private moveLimo(dt: number, map: MapDef) {
+    const { limo } = this.state, m = this.limoMotion;
+    if (limo.phase !== 'live') return;
+    const ride = limo.tow >= 0 ? this.state.rides.get(String(limo.tow)) : undefined;
+    if (limo.tow >= 0 && !ride?.driver) this.freeLimo();
+    const body = { x: limo.x, z: limo.z, angle: limo.angle, speed: 0, slip: 0, axle: TOW.axle };
+    stepRide(body, m, { steer: 0, gas: 0, handbrake: false, broken: true }, map, dt);
+    this.rope = Math.max(TOW.rope, this.rope - TOW.reel * dt);
+    // За хвост тянет так же, просто лимузин едет задом наперёд.
+    const flip = limo.end < 0 ? Math.PI : 0;
+    body.angle += flip;
+    const holds = !ride?.driver || tow(ride, this.rideMotion.get(ride.slot)!, body, m, this.rope);
+    body.angle -= flip;
+    if (ride && !holds) {
+      this.freeLimo();
+      this.notify(ride.slot, 'Трос лопнул! Подцепи ещё раз', false);
+    }
+    for (const r of this.state.rides.values()) if (r.slot !== limo.tow) collide(r, this.rideMotion.get(r.slot)!, body, m);
+    Object.assign(limo, { x: body.x, z: body.z, angle: body.angle });
+    // ponytail: машины клиентов проезжают сквозь лимузин, иначе очередь выталкивала бы его со двора.
+    for (const p of this.players()) if (!p.driving && p.fly === 0 && touch(body, p, CONFIG.player.radius)) resolveMap(p, map);
+  }
+
+  /** Появление, отъезд и оплата лимузина. */
+  private limoClock(dt: number) {
+    const { limo } = this.state, rules = GAME.limo;
+    if (limo.phase === 'wait') {
+      const before = limo.timer;
+      // Под самый конец раунда лимузин уже не успеть дотащить.
+      if (this.state.timeLeft < rules.last && before > rules.warn) return;
+      limo.timer = Math.max(0, before - dt);
+      if (before > rules.warn && limo.timer <= rules.warn) this.announce(`Через ${rules.warn} с у магазина заглохнет золотой лимузин: $${limo.pay}`, true);
+      if (limo.timer > 0) return;
+      // Севернее и южнее магазина по очереди, чтобы не выгадывала одна сторона.
+      const side = limo.number % 2 ? 1 : -1;
+      Object.assign(limo, { phase: 'live', timer: rules.stay, x: 0, z: side * 5.2, angle: Math.PI / 2, tow: -1, progress: 0, number: limo.number + 1 });
+      Object.assign(this.limoMotion, { vx: 0, vz: 0, spin: 0 });
+      this.announce(`Лимузин у магазина! Подцепи его машиной: $${limo.pay}`, true);
+      return;
+    }
+    // Пока за него борются, он никуда не уезжает.
+    if (limo.tow >= 0 || this.players().some((p) => inYard(limo, this.map, p.slot))) return;
+    limo.timer = Math.max(0, limo.timer - dt);
+    if (limo.timer > 0) return;
+    this.announce('Лимузин уехал ни с чем', false);
+    this.nextLimo();
+  }
+
+  private nextLimo() {
+    const { limo } = this.state, { pay, pause } = GAME.limo;
+    Object.assign(limo, { phase: 'wait', timer: pause, tow: -1, progress: 0, pay: pay[Math.min(limo.number, pay.length - 1)] });
+  }
+
+  private winLimo(player: Player) {
+    const { limo } = this.state;
+    player.money += limo.pay;
+    player.rating = Math.min(GAME.rating.max, player.rating + GAME.limo.rating);
+    this.notify(player.slot, `Лимузин на ходу! +$${limo.pay}, репутация +${GAME.limo.rating}`, true);
+    this.announce(`${player.name} забирает $${limo.pay} за лимузин`, false, player.slot);
+    this.nextLimo();
+  }
+
+  /** Двигает личные машины и всё, что они задевают. */
+  moveRides(dt: number, inputOf: (id: string) => Point, map: MapDef) {
+    const rides = [...this.state.rides.values()];
+    for (const ride of rides) {
+      const m = this.rideMotion.get(ride.slot)!, input = ride.driver ? inputOf(ride.driver) : { x: 0, z: 0 };
+      ride.guard = Math.max(0, ride.guard - dt);
+      m.slick = Math.max(0, m.slick - dt);
+      const towing = this.state.limo.phase === 'live' && this.state.limo.tow === ride.slot;
+      // Начатый рывок идёт до пустого бака, новый требует хотя бы пятую часть.
+      ride.boost = !!ride.driver && !ride.broken && !towing && this.boosts.has(ride.driver) && ride.nitro > (ride.boost ? 0 : 0.2);
+      if (ride.nitro >= 0) ride.nitro = Math.max(0, Math.min(1, ride.nitro + (ride.boost ? -dt / RIDE.nitro.tank : dt / RIDE.nitro.refill)));
+      stepRide(ride, m, { steer: Math.sign(input.x), gas: ride.boost ? 1 : -Math.sign(input.z), handbrake: this.handbrakes.has(ride.driver), broken: ride.broken, power: towing ? TOW.power : ride.boost ? RIDE.nitro.power : 1, slick: m.slick > 0 }, map, dt);
+      if (!ride.loose || !ride.driver || Math.hypot(m.vx, m.vz) < RIDE.strainSpeed) continue;
+      m.strain += dt;
+      if (m.strain >= RIDE.strain) this.loseWheel(ride, m);
+    }
+    rides.forEach((a, i) => rides.slice(i + 1).forEach((b) => {
+      const hit = collide(a, this.rideMotion.get(a.slot)!, b, this.rideMotion.get(b.slot)!);
+      if (!hit || hit.a + hit.b < RIDE.crash) return;
+      // Добычу роняет тот, кого протаранили.
+      const rammed = hit.a > hit.b ? b : a;
+      if (rammed.driver) this.drop(rammed.driver);
+      const { limo } = this.state;
+      if (limo.tow !== rammed.slot) return;
+      this.freeLimo();
+      this.notify(rammed.slot, 'Тебя протаранили, трос сорвался!', false);
+    }));
+    for (const car of this.cars()) {
+      const last = this.traffic.get(car.id) ?? car, vx = (car.x - last.x) / dt, vz = (car.z - last.z) / dt;
+      this.traffic.set(car.id, { x: car.x, z: car.z });
+      // Стоящие машины уже есть среди препятствий, а прыжок за край карты не удар.
+      if (car.parked || Math.hypot(vx, vz) > GAME.car.speed * 2) continue;
+      for (const ride of rides) collide(ride, this.rideMotion.get(ride.slot)!, { x: car.x, z: car.z, angle: car.angle, speed: 0, slip: 0 }, { vx, vz, spin: 0 }, true);
+    }
+    for (const id of this.traffic.keys()) if (!this.state.cars.has(id)) this.traffic.delete(id);
+    this.moveLimo(dt, map);
+    for (const [id, p] of this.state.players) {
+      p.fly = Math.max(0, p.fly - dt);
+      for (const ride of rides) {
+        if (ride.driver === id) { Object.assign(p, { x: ride.x, z: ride.z, angle: ride.angle, speed: 0 }); continue; }
+        if (p.driving || p.fly > 0) continue;
+        const m = this.rideMotion.get(ride.slot)!, speed = Math.hypot(m.vx, m.vz), n = touch(ride, p, CONFIG.player.radius);
+        if (!n) continue;
+        resolveMap(p, map);
+        // Свою машину, из которой выпрыгнул на ходу, игрок не ловит лбом.
+        if (speed < RIDE.knock || p.slot === ride.slot || p.stun > 0 || p.immunity > 0) continue;
+        this.throwPlayer(id, p, (m.vx / speed + n.x) / 2 * speed * 1.6, (m.vz / speed + n.z) / 2 * speed * 1.6, CONFIG.push.stun);
+      }
+    }
+  }
+
+  private throwPlayer(id: string, player: Player, vx: number, vz: number, stun: number) {
+    Object.assign(player, { stun, immunity: CONFIG.push.immunity, fly: Math.min(stun, RIDE.fly) });
+    this.hit(id);
+    this.launch(id, vx, vz);
+  }
+
+  private loseWheel(ride: Ride, m: RideMotion & { by: string }) {
+    const id = ride.driver, driver = this.state.players.get(id), speed = Math.hypot(m.vx, m.vz);
+    Object.assign(ride, { loose: false, broken: true, driver: '' });
+    m.spin = 9;
+    if (this.state.limo.tow === ride.slot) this.freeLimo();
+    if (!driver) return;
+    driver.driving = false;
+    this.throwPlayer(id, driver, m.vx / speed * RIDE.launch, m.vz / speed * RIDE.launch, RIDE.stun);
+    this.notify(driver.slot, 'Кто-то открутил болты! Вернись к машине и прикрути колесо', false);
+    const by = this.state.players.get(m.by);
+    if (by) this.notify(by.slot, `Сработало! ${driver.name}: полёт без машины`, true);
+  }
+
+  /** Плохая новость: без камеры хозяин под капотом узнает её, только когда вылезет. */
+  private tell(slot: number, text: string) {
+    if (this.unaware(slot)) this.pending.push({ slot, text });
+    else this.notify(slot, text, false);
+  }
+
+  private unaware(slot: number) { return this.blind.has(slot) && this.garage(slot)?.camera !== 1; }
+
+  private pranked(slot: number) {
+    const { pranks, window, duty } = GAME.patrol, garage = this.garage(slot), now = this.state.timeLeft;
+    // timeLeft идёт назад, поэтому прошлое больше настоящего.
+    const recent = [...(this.pranks.get(slot) ?? []).filter((t) => t - now <= window), now];
+    this.pranks.set(slot, recent);
+    if (!garage || recent.length < pranks) return;
+    this.pranks.delete(slot);
+    garage.patrol = duty;
+    for (const key of this.warned) if (key.startsWith(`${slot}:`)) this.warned.delete(key);
+    this.notify(slot, `Приехал патруль: ${duty} с сервис под охраной`, true);
+  }
+
+  /** Патруль выводит чужих за ворота. Ни денег, ни репутации, ни добычи не отнимает. */
+  private guard(garage: Garage) {
+    const home = this.map.garages[garage.slot]!;
+    for (const p of this.players()) {
+      if (p.slot === garage.slot || rectDistance(p, home.floor) > 0) continue;
+      Object.assign(p, place(home, 0, 6.8));
+      const key = `${garage.slot}:${p.slot}`;
+      if (!this.warned.has(key)) this.notify(p.slot, 'Патруль вывел тебя за ворота', false);
+      this.warned.add(key);
+    }
+  }
+
+  private reopen(garage: Garage) {
+    Object.assign(garage, { closed: 0, cooldown: GAME.prank.closeCooldown });
+    this.notify(garage.slot, 'Сервис снова открыт', true);
+  }
+
+  private poach(car: Car, thief: Player) {
+    const spot = this.freeSpots(thief.slot, 'queue')[0];
+    if (spot === undefined) return;
+    const victim = car.owner;
+    const [entry, ...way] = arrive(this.map, this.map.garages[thief.slot]!, spot);
+    // Машина уезжает с карты и въезжает уже к новому сервису.
+    this.routes.set(car.id, [...this.exit(car), { ...entry!, jump: true }, ...way]);
+    Object.assign(car, {
+      owner: thief.slot, place: 'queue', spot, parked: false,
+      patience: Math.max(car.patience, GAME.prank.poachedPatience),
+    });
+    this.notify(thief.slot, 'Клиент едет к тебе', true);
+    this.pranked(victim);
+    this.tell(victim, `${thief.name} переманил клиента`);
+  }
+
+  buy(id: string, raw: unknown) {
+    const player = this.state.players.get(id);
+    if (!player || !this.playing || player.stun > 0 || typeof raw !== 'number') return;
+    if (atDump(player, this.map)) {
+      const gadget = GADGETS[raw];
+      if (!gadget || player.driving) return;
+      if (this.held(id)) return this.notify(player.slot, 'Руки заняты. G: бросить предмет', false);
+      Object.assign(this.addItem(gadget.kind, 0, -1), { place: 'held', holder: id });
+      return;
+    }
+    const job = GOODS[raw], camera = job?.id === 'camera';
+    if (!job || !atShop(player, this.map)) return;
+    const ride = this.state.rides.get(String(player.slot));
+    if (job.id === 'nitro' || job.id === 'bolts') {
+      if (!ride) return;
+      if (job.id === 'nitro' ? ride.nitro >= 0 : ride.bolts) return this.notify(player.slot, 'Уже стоит на твоей машине', false);
+      if (player.money < job.price) return this.notify(player.slot, `Не хватает денег: нужно $${job.price}`, false);
+      player.money -= job.price;
+      if (job.id === 'nitro') ride.nitro = 1; else ride.bolts = true;
+      this.notify(player.slot, job.id === 'nitro' ? 'Нитро стоит! Shift за рулём' : `Болты усилены: откручивать в ${RIDE.boltsFactor} раза дольше`, true);
+      return;
+    }
+    if (this.held(id)) return this.notify(player.slot, 'Руки заняты. G: бросить предмет', false);
+    if (camera && this.garage(player.slot)?.camera) return this.notify(player.slot, 'Камера у тебя уже есть', false);
+    if (player.money < job.price) return this.notify(player.slot, `Не хватает денег: нужно $${job.price}`, false);
+    player.money -= job.price;
+    Object.assign(this.addItem(job.id, job.job, -1), { place: 'held', holder: id });
+  }
+
+  drop(id: string) {
+    const item = this.held(id), player = this.state.players.get(id);
+    if (item && player) Object.assign(item, { place: 'ground', holder: '', x: player.x, z: player.z });
+  }
+
+  /** Толчок: предмет падает там, где игрок стоял. */
+  hit(id: string) {
+    this.holding.delete(id);
+    this.drop(id);
+  }
+
+  leave(id: string) {
+    const player = this.state.players.get(id);
+    if (!player) return;
+    this.hit(id);
+    this.state.garages.delete(String(player.slot));
+    if (this.state.limo.tow === player.slot) this.freeLimo();
+    for (const h of [...this.state.hazards.values()]) if (h.slot === player.slot) this.state.hazards.delete(h.id);
+    this.state.rides.delete(String(player.slot));
+    this.rideMotion.delete(player.slot);
+    for (const item of this.items()) if (item.owner === player.slot) this.state.items.delete(item.id);
+    for (const car of this.cars()) if (car.owner === player.slot) this.sendAway(car);
+  }
+
+  private action(key: ActionKey, id: string, player: Player) {
+    const world = { cars: this.cars(), items: this.items(), garages: [...this.state.garages.values()], rides: [...this.state.rides.values()], hazards: [...this.state.hazards.values()], limo: this.state.limo };
+    return findAction(key, player, this.held(id), world, this.map);
+  }
+
+  tick(dt: number) {
+    // Машины доезжают и после конца раунда.
+    for (const car of this.cars()) this.drive(car, dt);
+    this.blind = new Set(this.players().filter(isBlind).map((p) => p.slot));
+    for (const p of this.players()) Object.assign(p, { working: false, act: '', hold: 0 });
+    if (!this.playing) return;
+
+    this.pending = this.pending.filter(({ slot, text }) => {
+      if (this.unaware(slot)) return true;
+      this.notify(slot, text, false);
+      return false;
+    });
+    this.signs(dt);
+    this.limoClock(dt);
+    const repaired = this.work(dt);
+    this.wait(dt, repaired);
+    this.fillBays();
+    this.spawn(dt);
+    this.decayIn -= dt;
+    if (this.decayIn <= 0) {
+      this.decayIn += GAME.rating.decayEvery;
+      for (const p of this.players()) if (p.rating > GAME.rating.start) p.rating--;
+    }
+    this.state.timeLeft = Math.max(0, this.state.timeLeft - dt);
+    if (this.state.timeLeft === 0) {
+      this.state.phase = 'results';
+      this.holding.clear();
+      for (const [id, p] of [...this.state.players].sort(([, a], [, b]) => b.money - a.money)) {
+        const result = new Result();
+        Object.assign(result, { id, name: p.name, slot: p.slot, money: p.money });
+        this.state.results.push(result);
+      }
+    }
+  }
+
+  private signs(dt: number) {
+    for (const g of this.state.garages.values()) {
+      g.alarm = Math.max(0, g.alarm - dt);
+      g.cooldown = Math.max(0, g.cooldown - dt);
+      g.ratsGuard = Math.max(0, g.ratsGuard - dt);
+      if (g.patrol > 0) { g.patrol = Math.max(0, g.patrol - dt); this.guard(g); }
+      if (g.closed > 0 && (g.closed = Math.max(0, g.closed - dt)) === 0) this.reopen(g);
+    }
+  }
+
+  /** Продвигает всё, что игроки удерживают. Возвращает машины, которые сейчас чинят. */
+  private work(dt: number): Set<string> {
+    const repaired = new Set<string>();
+    for (const [id, hold] of this.holding) {
+      const player = this.state.players.get(id);
+      if (!player || player.stun > 0 || hold.done) continue;
+      const action = this.action(hold.key, id, player);
+      if (!action || action.seconds === 0) { hold.target = ''; continue; }
+      const target = `${action.type}:${action.item?.id ?? ''}:${action.car?.id ?? ''}:${action.victim ?? ''}:${action.hazard?.id ?? ''}`;
+      if (hold.target !== target) Object.assign(hold, { target, time: 0 });
+      player.working = true;
+      player.act = action.type;
+      if (player.speed === 0 && !player.driving && action.at !== player) player.angle = Math.atan2(action.at.x - player.x, action.at.z - player.z);
+      if (action.victim !== undefined) this.alarm(action);
+
+      if (action.type === 'repair') {
+        const car = this.state.cars.get(action.car!.id)!;
+        repaired.add(car.id);
+        car.progress = Math.min(1, car.progress + dt / action.seconds);
+        if (car.progress === 1) this.finish(player, car);
+        continue;
+      }
+      if (action.type === 'service') {
+        const { limo } = this.state;
+        limo.progress = Math.min(1, limo.progress + dt / action.seconds);
+        if (limo.progress === 1) { this.winLimo(player); hold.done = true; }
+        continue;
+      }
+      if (action.type === 'fix') {
+        const item = this.state.items.get(action.item!.id)!;
+        item.fix = Math.min(1, item.fix + dt / action.seconds);
+        if (item.fix < 1) continue;
+      } else {
+        hold.time += dt;
+        player.hold = Math.min(1, hold.time / action.seconds);
+        if (player.hold < 1) continue;
+      }
+      this.perform(id, player, action);
+      hold.done = true;
+    }
+    return repaired;
+  }
+
+  private alarm(action: Action) {
+    const garage = this.garage(action.victim!);
+    if (!garage || this.unaware(garage.slot)) return;
+    // Болты откручивают тихо: выдаёт только камера, и только если машина стоит у сервиса.
+    if (action.type === 'loosen' && (garage.camera !== 1 || rectDistance(action.at, this.map.garages[garage.slot]!.floor) > 10)) return;
+    // Одно сообщение на попытку, а не на каждый тик.
+    const source = this.blind.has(garage.slot) || action.type === 'loosen' ? 'Камера: ' : '';
+    if (garage.alarm === 0) this.notify(garage.slot, source + ALARMS[action.type]!(JOBS[action.item?.job ?? 0]!.toolName), false);
+    garage.alarm = 1.5;
+  }
+
+  private finish(player: Player, car: Car) {
+    const job = JOBS[car.job]!, gain = car.premium ? GAME.rating.premium : GAME.rating.repair;
+    player.money += job.pay;
+    player.rating = Math.min(GAME.rating.max, player.rating + gain);
+    this.notify(player.slot, `+$${job.pay}, репутация +${gain}`, true);
+    this.sendAway(car);
+  }
+
+  private wait(dt: number, repaired: Set<string>) {
+    for (const car of this.cars()) {
+      if (car.place === 'leaving' || !car.parked || repaired.has(car.id)) continue;
+      car.patience = Math.max(0, car.patience - dt);
+      if (car.patience > 0) continue;
+      const owner = this.players().find((p) => p.slot === car.owner);
+      if (owner) owner.rating = Math.max(0, owner.rating - GAME.rating.lost);
+      this.notify(car.owner, `Клиент не дождался, репутация −${GAME.rating.lost}`, false);
+      this.sendAway(car);
+    }
+  }
+
+  private sendAway(car: Car) {
+    if (car.place === 'leaving') return;
+    this.routes.set(car.id, this.exit(car));
+    car.place = 'leaving';
+    car.parked = false;
+  }
+
+  private exit(car: Car): Waypoint[] {
+    const garage = this.map.garages[car.owner]!;
+    const way = car.place === 'bay' ? leaveBay(this.map, garage, car.spot) : leaveQueue(this.map, garage, garage.queue[car.spot]!);
+    // Ещё не доехавшая машина сначала доезжает до места, иначе срезала бы сквозь стены.
+    return [...(this.routes.get(car.id) ?? []), ...way];
+  }
+
+  private freeSpots(owner: number, place: string) {
+    const used = this.cars().filter((c) => c.owner === owner && c.place === place).map((c) => c.spot);
+    return slots.slice(0, place === 'bay' ? 2 : 3).filter((s) => !used.includes(s));
+  }
+
+  private fillBays() {
+    for (const p of this.players()) for (const spot of this.freeSpots(p.slot, 'bay')) {
+      // Map хранит порядок появления, поэтому первым заезжает тот, кто раньше приехал.
+      const car = this.cars().find((c) => c.owner === p.slot && c.place === 'queue' && c.parked);
+      if (!car) break;
+      Object.assign(car, { place: 'bay', spot, parked: false });
+      this.routes.set(car.id, enterBay(this.map.garages[p.slot]!, spot));
+    }
+  }
+
+  private spawn(dt: number) {
+    this.spawnIn -= dt;
+    if (this.spawnIn > 0) return;
+    // В одиночку клиентов столько же, сколько вдвоём, иначе проверять игру скучно.
+    this.spawnIn += GAME.spawnBase / Math.max(2, this.state.players.size);
+    const options = this.players().filter((p) => p.connected && !this.garage(p.slot)?.closed).flatMap((p) => {
+      const free = this.freeSpots(p.slot, 'queue');
+      return free.length ? [{ slot: p.slot, spot: free[0]!, weight: appeal(p.rating, 3 - free.length, [...this.state.hazards.values()].some((h) => h.kind === 'rats' && h.slot === p.slot)) }] : [];
+    });
+    let roll = this.random() * options.reduce((sum, o) => sum + o.weight, 0);
+    const pick = options.find((o) => (roll -= o.weight) < 0) ?? options.at(-1);
+    if (!pick) return;
+    const route = arrive(this.map, this.map.garages[pick.slot]!, pick.spot), from = route.shift()!;
+    const car = new Car();
+    Object.assign(car, {
+      id: `c${this.nextId++}`, owner: pick.slot, spot: pick.spot,
+      job: Math.floor(this.random() * JOBS.length), model: Math.floor(this.random() * 3),
+      x: from.x, z: from.z, angle: Math.atan2(-from.x, -from.z), patience: GAME.patience,
+    });
+    this.state.cars.set(car.id, car);
+    this.routes.set(car.id, route);
+  }
+
+  private drive(car: Car, dt: number) {
+    const route = this.routes.get(car.id);
+    if (!route) return;
+    let left = GAME.car.speed * dt;
+    while (left > 0 && route[0]) {
+      if (route[0].jump) { Object.assign(car, { x: route[0].x, z: route[0].z }); route.shift(); continue; }
+      const next = route[0], dx = next.x - car.x, dz = next.z - car.z, dist = Math.hypot(dx, dz);
+      if (dist > 0.01) car.angle = Math.atan2(dx, dz) + (next.reverse ? Math.PI : 0);
+      const step = Math.min(left, dist);
+      if (dist > 0) { car.x += (dx / dist) * step; car.z += (dz / dist) * step; }
+      left -= step;
+      if (step === dist) route.shift();
+    }
+    if (route.length) return;
+    this.routes.delete(car.id);
+    if (car.place === 'leaving') this.state.cars.delete(car.id);
+    else car.parked = true;
+  }
+}

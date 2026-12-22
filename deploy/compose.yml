@@ -1,0 +1,19 @@
+# Сервер Garage Wars. Память и процессор ограничены, чтобы игра не заняла всю машину.
+services:
+  garage-wars:
+    image: node:24-alpine
+    container_name: garage-wars
+    command: node server/index.mjs
+    working_dir: /app
+    user: node
+    volumes: ["./app:/app:ro"]
+    environment: { PORT: "2567", CLIENT_DIR: /app/client, NODE_ENV: production }
+    ports: ["2567:2567"]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 400m
+    cpus: 0.6
+    logging: { driver: json-file, options: { max-size: 5m, max-file: "2" } }

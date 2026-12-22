@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Garage Wars · Лесные мастерские</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#cedfd8;color:#f8eed8;font:15px/1.4 system-ui,sans-serif}canvas{display:block;width:100vw;height:100dvh;touch-action:none}
+    header{position:fixed;top:16px;left:16px;right:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none}
+    h1,nav{background:#263746;border-radius:6px;box-shadow:0 3px 0 #15252f}h1{margin:0;padding:9px 14px;font-size:19px;letter-spacing:-.04em}h1 i{color:#ffbd3c}
+    nav{display:flex;gap:4px;padding:4px;pointer-events:auto}button,select{font:inherit;background:#354959;color:inherit;border:0;border-radius:3px;padding:7px;cursor:pointer}
+    button[aria-pressed=true]{color:#1e303b;background:#ffbd3c}footer{position:fixed;bottom:14px;left:16px;background:#263746;color:#fff4db;padding:6px 10px;border-radius:4px;font-size:12px;pointer-events:none}
+    @media(max-width:580px){header{flex-wrap:wrap;justify-content:flex-start}h1{font-size:15px}button,select{font-size:13px}}
+  </style>
+</head>
+<body>
+  <canvas aria-label="Трёхмерная карта и модели Garage Wars"></canvas>
+  <header><h1>Garage <i>Wars</i></h1><nav aria-label="Камера">
+    <button id="map" aria-pressed="true">Лесная карта</button><button id="row" aria-pressed="false">Все модели</button>
+    <select aria-label="Осмотреть модель"><option value="">Крупный план</option></select>
+  </nav></header>
+  <footer>ЛКМ — вращение · ПКМ — сдвиг · Колесо — масштаб</footer>
+  <script type="module" src="./preview.ts"></script>
+</body>
+</html>

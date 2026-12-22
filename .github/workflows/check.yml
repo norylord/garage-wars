@@ -1,0 +1,21 @@
+# Каждый push: типы, тесты и пробная сборка сервера.
+name: Проверка
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env: { ELECTRON_SKIP_BINARY_DOWNLOAD: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      # Одна из зависимостей Colyseus лежит на GitHub и записана через SSH, а ключа здесь нет.
+      - run: git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run pack -- --server
