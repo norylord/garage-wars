@@ -55,7 +55,7 @@ export function createStage(scene: THREE.Scene, effects: ReturnType<typeof creat
   const actors = [limo, ...people.map((p) => p.root), ...clients];
   scene.add(...actors);
   robber.hand.add(wrench);
-  const ride = { slot: 3, x: 0, z: 0, angle: H, speed: 0, slip: 0, driver: 'x', loose: false, broken: false, boost: false, nitro: -1, bolts: false };
+  const ride = { slot: 3, x: 0, z: 0, angle: H, speed: 0, slip: 0, driver: 'x', loose: false, broken: false, boost: false, nitro: -1, bolts: false, flat: 0 };
   // rides.ts читает из состояния только список машин.
   const garage = { rides: new Map<string, Ride>() } as unknown as GameState;
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), seat = new THREE.Vector3();

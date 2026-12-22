@@ -128,7 +128,6 @@ h2 { text-transform: uppercase; font-style: italic; letter-spacing: -1.3px; font
 #casino output { color: var(--yellow); font-size: 16px }
 #stake { width: 100%; min-width: 120px }
 #spin-result { font: italic 950 20px/1.1 var(--display); color: var(--yellow) }
-#prices.few { grid-template-columns: repeat(4,1fr) }
 .price { display: grid; grid-template-columns: auto 1fr; align-items: center; justify-items: start; gap: 3px; border: 2px solid var(--ink); padding: 4px; background: var(--cream); font-size: 11px }
 .price strong { grid-column: span 2; hyphens: auto; min-width: 0; max-width: 100%; overflow-wrap: anywhere; line-height: 1.15; min-height: 2.3em }
 .price b { color: #175a47; font-size: 14px }
@@ -255,3 +254,50 @@ button { transition: filter .13s, translate .08s, box-shadow .08s }
 #panel.wide #panel-list { grid-template-columns: 1fr 1fr }
 #panel.wide #panel-list li { min-width: 0 }
 #minimap { border-radius: 50%; border: 0; background: #33502f }
+
+/* Город: взлом, карман, задания, страницы магазина. */
+#weather .icon { width: 26px; height: 26px }
+#score .player { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#score .wanted .player::after { content: '$50'; margin-left: 5px; padding: 0 4px; border-radius: 3px; background: #c44423; color: #fff; font-size: 9px; font-weight: 900; vertical-align: 1px }
+#task { display: grid; grid-template-columns: 22px 1fr auto; column-gap: 6px; align-items: center; margin-top: 6px; padding: 5px 8px; background: var(--cream); border: 2px solid var(--ink); border-left: 5px solid #7a4bb8; font-size: 12px; box-shadow: 2px 2px #172a2c77 }
+#task .icon { width: 20px; height: 20px; grid-row: span 2 }
+#task small { grid-column: 2/-1; font-size: 10px; color: #554f40 }
+.pockets { display: flex; gap: 6px }
+#purse { display: flex; gap: 10px; align-items: center; padding: 4px 10px; border: 2px solid var(--ink); background: var(--metal); color: var(--cream); font-size: 13px }
+#purse > span { display: flex; align-items: center; gap: 4px }
+#purse .icon { width: 19px; height: 19px }
+#tabs { display: flex; gap: 4px; align-items: center; margin: 0 2px 5px }
+#tabs button { flex: 1; padding: 4px 6px; font-size: 12px; background: #e2d1a9; box-shadow: none; border-width: 2px }
+#tabs [aria-pressed="true"] { background: var(--metal); color: var(--cream) }
+#prices { grid-template-columns: repeat(var(--cards,6),1fr) }
+#weapon { position: relative; padding-bottom: 3px }
+#weapon i { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--fill) * 100%); background: #ff6cb4 }
+#heist { width: 440px; border: var(--rim); background: linear-gradient(#3b4a63,#232d40); color: var(--cream); padding: 0 14px 10px; box-shadow: 0 4px var(--ink); display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 12px }
+#heist h3 { grid-column: 1/-1; margin: -2px auto 4px; border-color: var(--yellow) }
+#heist p, #dial { grid-column: 1/-1 }
+#heist b { color: var(--yellow); font-size: 17px }
+#heist > span:last-child { text-align: right }
+#dial { position: relative; height: 34px; border: 3px solid var(--ink); border-radius: 5px; background: repeating-linear-gradient(90deg,#0f1622 0 2px,transparent 2px 5%),#e6ddc6; overflow: hidden }
+#dial::before { content: ''; position: absolute; inset: 0 auto 0 calc(var(--zone) * 100%); width: calc(var(--width) * 100%); background: #3ccf7a; box-shadow: 0 0 0 2px var(--ink) }
+#needle { position: absolute; top: 0; bottom: 0; left: calc(var(--at) * 100% - 2px); width: 5px; background: #e0302a; box-shadow: 0 0 0 1.5px #fff }
+#arrest { display: flex; align-items: center; gap: 9px; padding: 8px 16px; border: var(--rim); background: #cfe2ff; font: italic 950 24px/1 var(--display) }
+#arrest .icon { width: 36px; height: 36px }
+#splat { position: fixed; inset: 0; opacity: 0; pointer-events: none; background:
+  radial-gradient(circle at 30% 38%,#ff4fa3 0 17vmin,transparent 17.4vmin),radial-gradient(circle at 66% 30%,#ff4fa3 0 13vmin,transparent 13.4vmin),
+  radial-gradient(circle at 58% 66%,#ff4fa3 0 20vmin,transparent 20.4vmin),radial-gradient(circle at 22% 74%,#ff4fa3 0 9vmin,transparent 9.4vmin),
+  radial-gradient(circle at 82% 62%,#ff4fa3 0 8vmin,transparent 8.4vmin),radial-gradient(circle at 46% 16%,#ff4fa3 0 6vmin,transparent 6.4vmin) }
+.warnings #race { background: linear-gradient(#fffaf0,#e9dcb8); border-left-color: var(--ink); font-weight: 800 }
+.warnings #rush { background: linear-gradient(#c9f5a8,#7fd06a); border-left-color: #197e67; font-weight: 800 }
+.warnings #dark { background: #2a3350; color: var(--cream); border-left-color: var(--yellow) }
+#labels .car.vip { background: linear-gradient(#ffe27a,#f5b72e); border-left-color: #8a5a00; font-weight: 800 }
+#bots { display: flex; gap: 6px; margin-top: 8px }
+#bots button { padding: 5px 10px; font-size: 13px; background: #e2d1a9 }
+#bots button:first-child { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px }
+.length { margin-top: 10px }
+#lengths { display: grid; grid-template-columns: repeat(6,1fr); gap: 5px; margin-top: 5px }
+#lengths button { padding: 5px 0; font-size: 14px; background: #e2d1a9; box-shadow: none }
+#lengths button:disabled { filter: none; cursor: default }
+#lengths [aria-pressed="true"] { background: var(--metal); color: var(--cream) }
+#hud[data-phase="results"] .length { display: none }
+#panel-list strong small { display: block; font-size: 10px; font-weight: 700; color: var(--yellow) }
+#panel-list .winner strong small { color: #7a4a00 }

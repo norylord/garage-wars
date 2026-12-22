@@ -39,6 +39,7 @@ export function createRides(scene: THREE.Scene, effects: ReturnType<typeof creat
 
   return {
     root: (slot: number) => views.get(String(slot))?.model.root,
+    body: (slot: number) => views.get(String(slot))?.model.body,
     clear() { for (const [id, view] of views) drop(id, view); },
     sync(state: GameState, steerOf: (driver: string) => number, dt: number) {
       for (const [id, view] of views) if (!state.rides.has(id)) drop(id, view);
@@ -59,7 +60,7 @@ export function createRides(scene: THREE.Scene, effects: ReturnType<typeof creat
         view.off += ((ride.broken ? 1 : 0) - view.off) * (1 - Math.exp(-5 * dt));
         body.rotation.set(view.off * 0.1, 0, view.lean - view.off * 0.13 + wobble * 0.25);
         wheels.forEach((wheel, i) => {
-          wheel.rotation.set(view!.roll, i < 2 ? -steer * 0.4 : 0, i === 0 ? wobble : 0);
+          wheel.rotation.set(view!.roll, i < 2 ? -steer * 0.4 : 0, i === 0 ? wobble : ride.flat > 0 ? Math.sin(performance.now() / 40 + i) * 0.12 : 0);
           wheel.position.copy(home[i]!);
         });
         const lost = wheels[0]!, o = view.off;

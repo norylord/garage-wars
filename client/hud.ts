@@ -1,11 +1,13 @@
 import type { Room } from '@colyseus/sdk';
 import type { Car, GameState, Player } from '../server/state.ts';
-import { GADGETS, GAME, GOODS, JOBS, atDump, atMachine, atShop, inYard, isBlind } from '../shared/game.ts';
+import { GADGETS, GAME, GOODS, JOBS, MARKET, PAGES, atDump, atMachine, atShop, inYard, isBlind, priceOf } from '../shared/game.ts';
 import { mapFor } from '../shared/map.ts';
 import { CONFIG } from '../shared/config.ts';
 import { GARAGE_COLORS } from './assets/index.ts';
 import { icon, type IconName } from './icons.ts';
 import { settings } from './settings.ts';
+import { cityHud } from './city-hud.ts';
+import { total } from './city-view.ts';
 import { clearShow, confetti, countdown } from './show.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -29,15 +31,30 @@ function color(el: HTMLElement, slot: number) {
 }
 document.querySelectorAll<HTMLElement>('[data-icon]').forEach(el => el.replaceWith(icon(el.dataset.icon as IconName)));
 
-const GADGET_ICONS: Record<string, IconName> = { puddle: 'canister', rats: 'rats', lock: 'lock', trap: 'trap' };
+let counter = '';
+const GADGET_ICONS: Record<string, IconName> = { puddle: 'canister', rats: 'rats', lock: 'lock', trap: 'trap', spray: 'spray', cracker: 'cracker', glue: 'glue', skunk: 'skunk', pick: 'pick', box: 'box' };
+const GOOD_ICONS: Record<string, IconName> = { bays: 'garage', vault: 'safe' };
 const card = (i: number, picture: IconName, name: string, price: string) => {
   const tag = node('div', '', 'price');
   tag.append(node('kbd', String(i + 1)), icon(picture), node('strong', name), node('b', price));
   return tag;
 };
-const prices = GOODS.map((item, i) => card(i, item.id === 'part' ? JOBS[item.job]!.part : item.id as IconName, item.name, '$' + item.price));
+const prices = PAGES.map((page) => page.goods.map((id, i) => {
+  const item = GOODS[id]!;
+  return card(i, item.id === 'part' ? JOBS[item.job]!.part : item.id === 'tool' ? JOBS[item.job]!.tool : GOOD_ICONS[item.id] ?? item.id as IconName, item.name, '$' + item.price);
+}));
+const black = MARKET.map((item, i) => card(i, GADGET_ICONS[item.kind]!, item.name, '$' + item.price));
+let page = 0;
+const tabs = PAGES.map(({ name }, i) => {
+  const tab = node('button', name);
+  tab.addEventListener('click', () => { tab.blur(); page = i; counter = ''; });
+  return tab;
+});
+$('tabs').append(node('kbd', 'Q'), ...tabs);
+export function turnPage() { page = (page + 1) % PAGES.length; counter = ''; }
+/** Номер товара под цифрой. На свалке и рынке цифра и есть номер. */
+export const goodAt = (digit: number): number | undefined => counter.startsWith('shop') ? PAGES[page]!.goods[digit] : digit;
 const gadgets = GADGETS.map((item, i) => card(i, GADGET_ICONS[item.kind]!, item.name, 'даром'));
-let counter = '';
 
 export function toast({ text: message, good }: { text: string; good: boolean }) {
   const el = node('li', message, good ? 'good' : 'bad');
@@ -74,7 +91,7 @@ function bump(el: Element, value: string) {
     : [{ color: '#e0452c', transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.3,1.6,.5,1)' });
 }
 
-function scoreRow(row: HTMLLIElement, p: Player, own: boolean, rank: number) {
+function scoreRow(row: HTMLLIElement, p: Player, money: number, own: boolean, wanted: boolean, rank: number) {
   if (!row.firstChild) {
     row.append(node('b', '', 'rank'), node('strong', '', 'player'), icon('money', 'Деньги'),
       node('b'), icon('star', 'Репутация'), node('b'));
@@ -83,7 +100,8 @@ function scoreRow(row: HTMLLIElement, p: Player, own: boolean, rank: number) {
   row.classList.toggle('own', own);
   text(row.children[0]!, String(rank));
   text(row.children[1]!, p.name);
-  bump(row.children[3]!, '$' + p.money);
+  row.classList.toggle('wanted', wanted);
+  bump(row.children[3]!, '$' + money);
   bump(row.children[5]!, String(p.rating));
 }
 
@@ -122,14 +140,14 @@ function panel(state: GameState, sessionId: string) {
   const seats = Array.from({ length: CONFIG.maxPlayers }, (_, slot) => {
     const entry = [...state.players].find(([, p]) => p.slot === slot);
     return { slot, name: entry?.[1].name ?? '', free: !entry,
-      tag: entry?.[0] === state.host ? 'Хозяин' : entry?.[0] === sessionId ? 'Вы' : '', leading: false,
+      tag: entry?.[0] === state.host ? 'Хозяин' : entry?.[0] === sessionId ? 'Вы' : entry?.[1].bot ? 'Бот' : '', title: '', leading: false,
       number: String(slot + 1).padStart(2, '0') };
   });
   const cards = lobby ? seats : results.map(r => ({
-    slot: r.slot, name: r.name, free: false, tag: '$' + r.money, leading: r.money === results[0]?.money,
+    slot: r.slot, name: r.name, free: false, tag: '$' + r.money, title: r.title, leading: r.money === results[0]?.money,
     number: String(results.findIndex(q => q.money === r.money) + 1).padStart(2, '0'),
   }));
-  const key = JSON.stringify([lobby, cards, host]);
+  const key = JSON.stringify([lobby, cards, host, state.length]);
   if (panelKey === key) return;
   panelKey = key;
   $('panel').classList.toggle('wide', cards.length > 4);
@@ -146,10 +164,17 @@ function panel(state: GameState, sessionId: string) {
     color(row, c.slot);
     row.append(node('b', c.number, 'plate-no'), node('strong', c.free ? 'Свободное место' : c.name),
       node('span', c.tag, 'role'));
+    if (c.title) row.children[1]!.append(node('small', c.title));
     if (c.leading) row.children[1]!.prepend(icon('star', 'Первое место'));
     return row;
   }));
   hide($('start'), !host);
+  hide($('bots'), !host || !lobby);
+  // Настройки комнаты видят все, меняет хозяин.
+  [...$('lengths').children].forEach((b, i) => {
+    b.setAttribute('aria-pressed', String(GAME.lengths[i]! * 60 === state.length));
+    (b as HTMLButtonElement).disabled = !host;
+  });
   text($('start'), lobby ? 'Начать раунд' : 'Ещё раз');
   text($('panel-note'), lobby ? host ? 'Стартуй один или пригласи друзей по коду комнаты.' : 'Раунд начнёт хозяин комнаты.'
     : host ? '' : 'Следующий раунд начнёт хозяин комнаты.');
@@ -214,20 +239,20 @@ export function updateHud(room: Room<any, GameState>) {
   const hud = $('hud'), playing = state.phase === 'playing';
   if (hud.dataset.phase !== state.phase) {
     // Отсчёт только в начале раунда: вернувшемуся посреди него он не нужен.
-    if (playing && GAME.roundSeconds - state.timeLeft < 2) countdown();
+    if (playing && state.length - state.timeLeft < 2) countdown();
     else if (state.phase === 'results') confetti([0, 1, 2, 3].map(cssColor).concat('#ffcd53'));
     else clearShow();
     hud.dataset.phase = state.phase;
   }
   hide($('panel'), playing);
-  if (!playing) { panel(state, sessionId); return; }
-
   const me = state.players.get(sessionId);
+  if (!playing) { panel(state, sessionId); return; }
+  cityHud(room, me);
   text($('time'), clock(state.timeLeft));
   $('timer').classList.toggle('low', state.timeLeft <= 30);
-  const ranked = [...state.players].sort(([, a], [, b]) => b.money - a.money || a.slot - b.slot);
+  const ranked = [...state.players].sort(([, a], [, b]) => total(state, b) - total(state, a) || a.slot - b.slot);
   reconcile($('score'), ranked, ([id]) => id, (row, [id, p]) =>
-    scoreRow(row, p, id === sessionId, ranked.findIndex(([, q]) => q.money === p.money) + 1));
+    scoreRow(row, p, total(state, p), id === sessionId, p.slot === state.leader, ranked.findIndex(([, q]) => total(state, q) === total(state, p)) + 1));
   const orders = [...state.cars.values()].filter(c => c.owner === me?.slot && c.place !== 'leaving')
     .sort((a, b) => a.place.localeCompare(b.place) || a.spot - b.spot);
   reconcile($('orders'), orders, c => c.id, orderRow);
@@ -253,31 +278,45 @@ export function updateHud(room: Room<any, GameState>) {
     $('speed').classList.toggle('drift', ride.slip > 2.5 || ride.boost);
     hide($('nitro'), ride.nitro < 0);
     $('nitro').style.setProperty('--fill', String(Math.max(0, ride.nitro)));
+    hide($('weapon'), !ride.weapon);
+    if (ride.weapon) $('weapon').style.setProperty('--fill', String(1 - ride.reload / GAME.weapons.reload[ride.weapon as 'paint']));
   }
 
   const held = [...state.items.values()].find(i => i.place === 'held' && i.holder === sessionId);
   const job = held && JOBS[held.job];
-  const key = job ? held.kind + held.job : 'empty';
+  const key = job ? held.kind + held.job + held.level : 'empty';
   if (heldKey !== key) {
     heldKey = key;
     const hand = $('hands');
     hand.replaceChildren(node('small', 'В руках'));
     if (job) {
-      const tool = held.kind === 'tool', camera = held.kind === 'camera', gadget = GADGETS.find((g) => g.kind === held.kind);
-      hand.append(icon(gadget ? GADGET_ICONS[gadget.kind]! : camera ? 'camera' : tool ? job.tool : job.part), node('b', gadget ? gadget.name : camera ? 'камера' : tool ? job.toolName : job.partName), node('kbd', 'G'));
+      const tool = held.kind === 'tool', camera = held.kind === 'camera', gadget = [...GADGETS, ...MARKET].find((g) => g.kind === held.kind);
+      hand.append(icon(gadget ? GADGET_ICONS[gadget.kind]! : camera ? 'camera' : tool ? job.tool : job.part), node('b', gadget ? gadget.name : camera ? 'камера' : tool ? job.toolName + (held.level > 1 ? ` ур. ${held.level}` : '') : job.partName), node('kbd', 'G'));
     } else hand.append(node('b', 'Пусто'));
   }
-  const place = casino(state, me) || !me ? '' : !held && !me.driving && atDump(me, mapFor(state.size)) ? 'dump' : atShop(me, mapFor(state.size)) ? 'shop' : '';
+  const { market } = state, bargain = !!me && !me.driving && market.open && Math.hypot(me.x - market.x, me.z - market.z) <= GAME.market.reach;
+  const place = casino(state, me) || !me ? '' : bargain ? 'market' : !held && !me.driving && atDump(me, mapFor(state.size)) ? 'dump' : atShop(me, mapFor(state.size)) ? 'shop' : '';
   hide($('shop'), !place);
-  if (place && counter !== place) {
-    counter = place;
-    text($('shop-title'), place === 'dump' ? 'Свалка: бери одно' : 'Магазин');
-    $('prices').replaceChildren(...(place === 'dump' ? gadgets : prices));
-    $('prices').classList.toggle('few', place === 'dump');
+  const stall = place === 'shop' ? 'shop' + page : place;
+  if (!place) counter = '';
+  else if (counter !== stall) {
+    counter = stall;
+    const cards = place === 'dump' ? gadgets : place === 'market' ? black : prices[page]!;
+    text($('shop-title'), place === 'dump' ? 'Свалка: бери одно' : place === 'market' ? 'Чёрный рынок' : 'Магазин');
+    hide($('tabs'), place !== 'shop');
+    tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(i === page)));
+    $('prices').replaceChildren(...cards);
+    $('prices').style.setProperty('--cards', String(cards.length));
   }
-  if (me && place === 'shop') prices.forEach((tag, i) => {
-    const { id, price } = GOODS[i]!, owned = id === 'nitro' ? (ride?.nitro ?? -1) >= 0 : id === 'bolts' && !!ride?.bolts;
-    tag.classList.toggle('costly', owned || me.money < price);
+  if (me && place === 'market') black.forEach((tag, i) => tag.classList.toggle('costly', me.money + me.bank < MARKET[i]!.price));
+  if (me && place === 'shop') prices[page]!.forEach((tag, i) => {
+    const index = PAGES[page]!.goods[i]!, { id, job } = GOODS[index]!, has = garage as unknown as Record<string, unknown>, car = ride as unknown as Record<string, unknown>;
+    // Улучшается лучший из своих инструментов, пока есть куда.
+    const level = id === 'tool' ? Math.max(0, ...[...state.items.values()].filter((t) => t.kind === 'tool' && t.job === job && t.owner === me.slot).map((t) => t.level)) : 1;
+    const owned = id === 'tool' ? level >= GAME.tools.max : id === 'nitro' ? (ride?.nitro ?? -1) >= 0 : id === 'camera' ? !!garage?.camera
+      : id === 'bays' || id === 'queue' ? (garage?.[id] ?? 0) > GAME.garage[id] : ride?.weapon === id || car?.[id] === true || has?.[id] === true;
+    const price = priceOf(index, state.length, Math.max(1, level));
+    tag.classList.toggle('costly', owned || me.money + me.bank < price);
     text(tag.lastElementChild!, owned ? 'есть' : '$' + price);
   });
   limoBanner(state, me);

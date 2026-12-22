@@ -2,7 +2,9 @@ import { CONFIG } from '../shared/config.ts';
 import { Client, type Room } from '@colyseus/sdk';
 import type { GameState } from '../server/state.ts';
 import { justUpdated, update } from './update.ts';
-import { toast, updateHud } from './hud.ts';
+import { goodAt, toast, turnPage, updateHud } from './hud.ts';
+import { pressDial } from './city-hud.ts';
+import { GAME } from '../shared/game.ts';
 import { createMinimap } from './minimap.ts';
 import { createView } from './view.ts';
 import { createAudio } from './audio.ts';
@@ -50,20 +52,23 @@ const release = () => { held.clear(); sendMove(); room?.send('e', false); room?.
 
 addEventListener('keydown', (e) => {
   if (!room || screens.open || e.repeat || e.metaKey || e.ctrlKey) return;
+  if ((e.code === 'Space' || e.code === 'KeyE') && pressDial()) { e.preventDefault(); return; }
+  if (e.code === 'KeyQ') { turnPage(); return; }
+  if (e.code === 'KeyR') { room.send('fire'); return; }
   if (e.code === 'Space') { e.preventDefault(); room.send('push'); room.send('brake', true); return; }
   if (e.code.startsWith('Shift')) { room.send('nitro', true); return; }
   if (e.code === 'KeyM') { toggleMute(); return; }
   const action = ACTIONS[e.code];
   if (action) { room.send(action, true); return; }
   if (e.code === 'KeyG') { room.send('drop'); return; }
-  const part = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code);
-  if (part >= 0) { room.send('buy', part); return; }
+  const digit = /^Digit([1-9])$/.exec(e.code)?.[1];
+  if (digit) { const good = goodAt(Number(digit) - 1); if (good !== undefined) room.send('buy', good); return; }
   held.add(e.code);
   sendMove();
 });
 addEventListener('keyup', (e) => { const action = ACTIONS[e.code]; if (action) room?.send(action, false); if (e.code === 'Space') room?.send('brake', false); if (e.code.startsWith('Shift')) room?.send('nitro', false); held.delete(e.code); sendMove(); });
 addEventListener('blur', release);
-$('view').addEventListener('pointerdown', (e) => { if (e.button === 0) room?.send('push'); });
+$('view').addEventListener('pointerdown', (e) => { if (e.button !== 0 || pressDial()) return; room?.send('push'); room?.send('fire'); });
 
 function leaveRoom() {
   const current = room;
@@ -131,6 +136,12 @@ $('join').addEventListener('submit', (e) => {
   connect((c, name) => c.joinById<GameState>(codeInput.value.trim().toUpperCase(), { name }));
 });
 $('leave').addEventListener('click', leaveRoom);
+$('lengths').append(...GAME.lengths.map((minutes) => {
+  const b = Object.assign(document.createElement('button'), { textContent: String(minutes) });
+  b.addEventListener('click', () => { b.blur(); room?.send('length', minutes); });
+  return b;
+}));
+for (const [id, add] of [['bot-add', true], ['bot-drop', false]] as const) $(id).addEventListener('click', (e) => { (e.currentTarget as HTMLElement).blur(); room?.send('bot', add); });
 $('stake').addEventListener('input', (e) => room?.send('stake', (e.currentTarget as HTMLInputElement).valueAsNumber));
 // Иначе ползунок оставил бы себе стрелки, которыми ходит игрок.
 for (const type of ['change', 'pointerup']) $('stake').addEventListener(type, (e) => (e.currentTarget as HTMLElement).blur());

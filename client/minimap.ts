@@ -1,8 +1,8 @@
 import type { Room } from '@colyseus/sdk';
 import type { GameState } from '../server/state.ts';
 import type { Point } from '../shared/map-types.ts';
-import { mapFor } from '../shared/map.ts';
-import { SIGHT, isBlind } from '../shared/game.ts';
+import { mapFor, raceGates } from '../shared/map.ts';
+import { SIGHT, canSee, isBlind } from '../shared/game.ts';
 import { cssColor } from './hud.ts';
 
 /** Сторона холста: карта любого размера вписана в него целиком. */
@@ -72,7 +72,14 @@ export function createMinimap(canvas: HTMLCanvasElement, background: () => HTMLC
       if ((state.garages.get(String(slot))?.alarm ?? 0) > 0) sign(g.floor, '!', '#ffdc72');
     });
     for (const m of map.machines) dot(m, 7, '#ff5fa8', '#fff');
+    dot(map.bank, 6, '#58ef93', '#1f2933');
+    dot(map.phone, 6, '#e0402f', '#fff');
     sign(map.shop.building, 'Магазин', '#ffd166');
+    if (state.phase === 'playing' && state.race.phase !== 'wait' && !me.finish) raceGates(map).forEach((g, i) => {
+      const next = me.gate < 0 || me.gate === i;
+      dot(g, next ? 9 : 5, next ? '#ffd23f' : '#8d8f7d', next ? '#fff' : '#1f2933');
+    });
+    if (state.market.open) sign(state.market, 'Рынок', '#d9a4ff');
     state.hazards.forEach((h) => {
       // Свои ловушки помнит карта, чужие ищи глазами. Крысы у тебя дома видны сразу.
       if (h.slot === me.slot) dot(h, 5, h.kind === 'rats' ? '#c79bd8' : '#3a3550', '#fff');
@@ -80,6 +87,7 @@ export function createMinimap(canvas: HTMLCanvasElement, background: () => HTMLC
 
     state.cars.forEach((c) => {
       if (c.place === 'leaving') return;
+      if (c.owner < 0) { dot(c, 11, '#ffd23f', '#fff'); return; }
       const mine = c.owner === me.slot, hurry = mine && c.patience < 15;
       // Мигает клиент, который вот-вот уедет.
       if (hurry && !reducedMotion.matches && Math.floor(performance.now() / 250) % 2) return;
@@ -88,8 +96,9 @@ export function createMinimap(canvas: HTMLCanvasElement, background: () => HTMLC
     state.items.forEach((item) => {
       if (item.place === 'ground' && (item.owner === me.slot || Math.hypot(item.x - me.x, item.z - me.z) < SIGHT)) dot(item, 6, '#ffd166');
     });
+    const boxed = new Set([...state.items.values()].filter((i) => i.kind === 'box' && i.place === 'held').map((i) => i.holder));
     state.players.forEach((p, id) => {
-      if (id === sessionId || p.driving || (state.phase === 'playing' && (isBlind(me) || Math.hypot(p.x - me.x, p.z - me.z) > SIGHT))) return;
+      if (id === sessionId || p.driving || (state.phase === 'playing' && (isBlind(me) || (boxed.has(id) && p.speed === 0) || !canSee(state, me, p, map)))) return;
       dot(p, 10, cssColor(p.slot));
     });
 

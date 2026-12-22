@@ -52,37 +52,44 @@
         <p><span data-icon="rats"></span><span><b>Вреди.</b> Кради и ломай <kbd>F</kbd> чужие инструменты. Крысы, масло и капканы лежат на свалке.</span></p>
         <p><span data-icon="limo"></span><span><b>Тащи лимузин.</b> Подцепи его своей машиной и почини у себя: это самый большой куш.</span></p>
         <p><span data-icon="slot"></span><span><b>Рискуй.</b> Автоматы у магазина умножают ставку до ×5. А подкрутишь <kbd>F</kbd>, и чужая ставка станет твоей.</span></p>
-        <p><span data-icon="money"></span><span><b>Богатей.</b> Через 10 минут побеждает тот, у кого больше денег.</span></p>
-        <div class="keys"><span><kbd>WASD</kbd> ходьба и езда</span><span><kbd>E</kbd> действие</span><span><kbd>F</kbd> сломать</span><span><kbd>G</kbd> бросить</span><span><kbd>Пробел</kbd> толчок, ручник</span><span><kbd>Shift</kbd> нитро</span><span><kbd>1–6</kbd> купить</span><span><kbd>Esc</kbd> меню</span></div>
+        <p><span data-icon="safe"></span><span><b>Прячь деньги.</b> Наличные высыпаются при падении. Сейф бесплатный, но его вскрывают. Банк надёжен, но берёт 10%.</span></p>
+        <p><span data-icon="money"></span><span><b>Богатей.</b> Побеждает тот, у кого в конце больше денег. Последние 2 минуты всё платится вдвое.</span></p>
+        <div class="keys"><span><kbd>WASD</kbd> ходьба и езда</span><span><kbd>E</kbd> действие</span><span><kbd>F</kbd> сломать</span><span><kbd>G</kbd> бросить</span><span><kbd>Пробел</kbd> толчок, ручник</span><span><kbd>Shift</kbd> нитро</span><span><kbd>1–8</kbd> купить, <kbd>Q</kbd> страница</span><span><kbd>R / ЛКМ</kbd> выстрел за рулём</span><span><kbd>Esc</kbd> меню</span></div>
         <button data-go="back" class="quiet">Назад</button>
       </section>
     </div>
   </main>
   <section id="hud" hidden>
+    <div id="splat" aria-hidden="true"></div>
     <button id="copy" title="Скопировать код комнаты"><small>Код комнаты</small><b id="room"></b></button>
     <button id="leave">Выйти</button>
     <button id="mute" title="Звук: M" aria-label="Выключить звук"><span data-icon="sound"></span><span data-icon="mute"></span></button>
     <p id="status" role="status"></p>
-    <section class="race timing enamel"><div id="timer" role="timer"><span data-icon="clock"></span><b id="time"></b></div></section>
-    <section class="race standings"><h3>Зачёт сервисов</h3><ol id="score"></ol></section>
+    <section class="race timing enamel"><div id="timer" role="timer"><span data-icon="clock"></span><b id="time"></b><span id="weather"></span></div></section>
+    <section class="race standings"><h3>Зачёт сервисов</h3><ol id="score"></ol><div id="task" hidden><span data-icon="contract"></span><strong id="task-text"></strong><b id="task-done"></b><small id="task-pay"></small></div></section>
     <section class="race jobs"><h3>Заказ-наряды</h3><ul id="orders"></ul></section>
     <ul id="toasts" role="status"></ul>
     <div class="race map-frame"><h3>Карта сервисов</h3><canvas id="minimap" role="img" aria-label="Миникарта"></canvas></div>
     <div class="race console">
-      <div id="shop" hidden><h3 id="shop-title">Магазин</h3><div id="prices"></div></div>
+      <div id="shop" hidden><h3 id="shop-title">Магазин</h3><div id="tabs"></div><div id="prices"></div></div>
       <div id="casino" hidden><h3>Казино</h3>
         <div id="reels"><i></i><i></i><i></i></div>
         <div id="odds"></div>
         <label>Ставка <output id="stake-value" for="stake"></output><input id="stake" type="range"></label>
         <b id="spin-result"></b></div>
-      <div id="speed" hidden><b id="kmh"></b><small>км/ч</small><span><kbd>WASD</kbd> езда</span><span id="nitro" hidden><kbd>Shift</kbd> нитро<i></i></span><span><kbd>Пробел</kbd> ручник</span><span><kbd>E</kbd> выйти</span></div>
-      <div id="hands"></div>
+      <div id="speed" hidden><b id="kmh"></b><small>км/ч</small><span><kbd>WASD</kbd> езда</span><span id="nitro" hidden><kbd>Shift</kbd> нитро<i></i></span><span id="weapon" hidden><kbd>R</kbd> залп<i></i></span><span><kbd>Пробел</kbd> ручник</span><span><kbd>E</kbd> выйти</span></div>
+      <div id="heist" hidden><h3>Взлом сейфа</h3>
+        <div id="dial"><i id="needle"></i></div>
+        <p>Жми <kbd>E</kbd> в зоне. Промах: повяжут. Отойди, чтобы уйти с добычей.</p>
+        <span>Ступень <b id="heist-stage"></b></span><span>Добыча <b id="heist-loot"></b></span></div>
+      <div id="arrest" hidden><span data-icon="cuffs"></span>Повязали! <b id="arrest-time"></b></div>
+      <div class="pockets"><div id="hands"></div><div id="purse"><span title="В кармане"><span data-icon="cash"></span><b id="cash-value"></b></span><span title="В сейфе"><span data-icon="safe"></span><b id="safe-value"></b></span><span title="В банке"><span data-icon="bank"></span><b id="bank-value"></b></span></div></div>
     </div>
-    <div class="race warnings" role="status"><p id="limo" hidden><span data-icon="limo"></span><span id="limo-text"></span><b id="limo-pay"></b></p><p id="alarm" hidden><span data-icon="alarm"></span>В сервисе вредят!</p><p id="closed" hidden><span data-icon="lock"></span>Закрыто <b id="closed-time"></b></p><p id="patrol" hidden><span data-icon="police"></span>Патруль <b id="patrol-time"></b></p></div>
+    <div class="race warnings" role="status"><p id="limo" hidden><span data-icon="limo"></span><span id="limo-text"></span><b id="limo-pay"></b></p><p id="race" hidden><span data-icon="flag"></span><span id="race-text"></span></p><p id="rush" hidden><span data-icon="money"></span>Финальный разгон: всё ×2</p><p id="dark" hidden><span data-icon="bulb"></span>Света нет <b id="dark-time"></b></p><p id="alarm" hidden><span data-icon="alarm"></span>В сервисе вредят!</p><p id="closed" hidden><span data-icon="lock"></span>Закрыто <b id="closed-time"></b></p><p id="patrol" hidden><span data-icon="police"></span>Патруль <b id="patrol-time"></b></p></div>
     <section id="panel" class="board" hidden>
       <header class="enamel"><div class="mast">Garage Wars <i class="checker"></i></div><h2 id="panel-title"></h2></header>
       <div class="paper"><div class="panel-info"><h3 id="roster-title"></h3><b id="count"></b></div>
-        <div id="podium" hidden></div><ol id="panel-list"></ol><p id="panel-note"></p><button id="start" class="primary"></button>
+        <div id="podium" hidden></div><ol id="panel-list"></ol><div id="bots"><button id="bot-add"><span data-icon="bot"></span>Добавить бота</button><button id="bot-drop">Убрать</button></div><div class="length"><h3>Минут в раунде</h3><div id="lengths"></div></div><p id="panel-note"></p><button id="start" class="primary"></button>
       </div>
     </section>
     <div id="help" class="race"><span><kbd>WASD</kbd> ходьба</span><span><kbd>E</kbd> действие</span><span><kbd>F</kbd> сломать</span><span><kbd>G</kbd> бросить</span><span><kbd>ЛКМ / пробел</kbd> толчок</span><span><kbd>Esc</kbd> меню</span></div>

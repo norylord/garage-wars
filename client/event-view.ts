@@ -4,7 +4,7 @@ import { GAME, inYard, rackSpot } from '../shared/game.ts';
 import type { MapDef } from '../shared/map-types.ts';
 import { CONFIG } from '../shared/config.ts';
 import { TOW, onAxis } from '../shared/ride.ts';
-import { createLimo, createPuddle, createRackLock, createRats, createTrap } from './assets/index.ts';
+import { createNails, createLimo, createPuddle, createRackLock, createRats, createTrap } from './assets/index.ts';
 
 const dispose = (root: THREE.Object3D) => {
   root.removeFromParent();
@@ -51,7 +51,7 @@ export function createEventView(scene: THREE.Scene, first: MapDef) {
       state.hazards.forEach((h, id) => {
         let view = hazards.get(id);
         if (!view) {
-          view = h.kind === 'rats' ? createRats() : { root: h.kind === 'trap' ? createTrap() : createPuddle() };
+          view = h.kind === 'rats' ? createRats() : { root: h.kind === 'trap' ? createTrap() : h.kind === 'nails' ? createNails() : createPuddle() };
           view.root.position.set(h.x, 0, h.z);
           scene.add(view.root);
           hazards.set(id, view);

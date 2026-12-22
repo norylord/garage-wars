@@ -1,5 +1,5 @@
 import type { GameState } from '../server/state.ts';
-import { GADGETS, JOBS, findAction, type Action, type ActionKey } from '../shared/game.ts';
+import { GADGETS, GAME, JOBS, MARKET, findAction, type Action, type ActionKey } from '../shared/game.ts';
 import type { Point } from '../shared/map-types.ts';
 import { mapFor } from '../shared/map.ts';
 
@@ -16,9 +16,10 @@ export interface Prompt { rows: PromptRow[]; at: Point; height: number; type: Ac
 function describe(a: Action, stake: number): string {
   const job = JOBS[a.item?.job ?? a.job ?? 0]!;
   const gadget = GADGETS.find((g) => g.kind === a.item?.kind);
-  const name = gadget ? gadget.name : a.item?.kind === 'camera' ? 'камеру' : a.item?.kind === 'part' ? job.partName : job.toolName;
+  const goods = MARKET.find((g) => g.kind === a.item?.kind);
+  const name = goods ? goods.name : gadget ? gadget.name : a.item?.kind === 'camera' ? 'камеру' : a.item?.kind === 'part' ? job.partName : job.toolName;
   switch (a.type) {
-    case 'pick': return `Взять ${name}`;
+    case 'pick': return a.item?.glued ? `Отодрать ${name}` : `Взять ${name}`;
     case 'putBack': return `Вернуть ${name}`;
     case 'install': return `Поставить ${name}`;
     case 'repair': return 'Чинить';
@@ -49,9 +50,23 @@ function describe(a: Action, stake: number): string {
     case 'service': return 'Чинить лимузин';
     case 'spin': return `Крутить за $${stake}`;
     case 'rig': return 'Подкрутить автомат';
+    case 'stash': return 'Убрать деньги в сейф';
+    case 'unstash': return 'Забрать из сейфа';
+    case 'bank': return `Положить в банк, комиссия ${GAME.bank.fee * 100}%`;
+    case 'crack': return 'Вскрыть сейф';
+    case 'call': return 'Заказать сопернику лжеклиента';
+    case 'blackout': return 'Вырубить свет';
+    case 'relight': return 'Включить свет';
+    case 'spray': return 'Разрисовать машину';
+    case 'wash': return 'Отмыть краску';
+    case 'plant': return 'Подложить петарду';
+    case 'inspect': return 'Проверить машину';
+    case 'glue': return `Приклеить ${job.toolName}`;
+    case 'skunk': return 'Выпустить скунса';
+    case 'invite': return 'Позвать VIP к себе';
   }
 }
-const HEIGHT: Partial<Record<Action['type'], number>> = { repair: 3.9, install: 3.9, poach: 3.9, close: 2.8, open: 2.8, enter: 2.2, loosen: 2.2, check: 2.2, rebolt: 2.2, hook: 3.4, unhook: 3.4, service: 3.4, spin: 3.6, rig: 3.6, pour: 2.6, trap: 2.6, rats: 2.6, clean: 1, disarm: 1, chase: 1.2, mount: 1.5, unplug: 2.8, plug: 2.8, replace: 1.8, pick: 1.2 };
+const HEIGHT: Partial<Record<Action['type'], number>> = { repair: 3.9, install: 3.9, poach: 3.9, close: 2.8, open: 2.8, enter: 2.2, loosen: 2.2, check: 2.2, rebolt: 2.2, hook: 3.4, unhook: 3.4, service: 3.4, stash: 2, unstash: 2, crack: 2, bank: 3.2, call: 3.2, blackout: 2.2, relight: 2.2, spray: 3.9, wash: 3.9, plant: 3.9, inspect: 3.9, invite: 3.9, skunk: 2.6, spin: 3.6, rig: 3.6, pour: 2.6, trap: 2.6, rats: 2.6, clean: 1, disarm: 1, chase: 1.2, mount: 1.5, unplug: 2.8, plug: 2.8, replace: 1.8, pick: 1.2 };
 
 /** Подсказка над предметом, с которым можно что-то сделать. */
 export function buildPrompt(state: GameState, id: string): Prompt | null {
@@ -74,7 +89,7 @@ export function buildPrompt(state: GameState, id: string): Prompt | null {
     rows: actions.map(({ key, action }) => ({
       key: key.toUpperCase(),
       text: describe(action, me.stake),
-      danger: action.victim !== undefined || action.type === 'rig',
+      danger: action.victim !== undefined || action.type === 'rig' || action.type === 'call',
       progress: action.seconds === 0 ? null
         : action.type === 'repair' ? action.car!.progress
         : action.type === 'service' ? state.limo.progress

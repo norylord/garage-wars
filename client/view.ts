@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import type { GameState } from '../server/state.ts';
 import { mapFor } from '../shared/map.ts';
 import type { MapDef } from '../shared/map-types.ts';
-import { GAME, JOBS, SIGHT, cameraPoint, isBlind, signPoint } from '../shared/game.ts';
-import { GARAGE_COLORS, createCar, createCharacter, createItem, createPart, createTool, createWorld } from './assets/index.ts';
+import { GADGETS, GAME, JOBS, MARKET, cameraPoint, canSee, isBlind, signPoint } from '../shared/game.ts';
+import { GARAGE_COLORS, createCar, createCharacter, createGearItem, createItem, createPart, createTool, createVip, createWorld } from './assets/index.ts';
 import type { CarKind, CharacterModel } from './assets/types.ts';
 import { buildPrompt } from './prompt.ts';
 import { icon } from './icons.ts';
@@ -13,14 +13,17 @@ import { createRides } from './rides.ts';
 import { createEventView } from './event-view.ts';
 import { RIDE } from '../shared/ride.ts';
 import { createCamera, createCameraPost, createPatrol } from './props.ts';
+import { createCityView, createGraffiti } from './city-view.ts';
+import type { GearItem } from './assets/gear.ts';
 import { createStage } from './stage.ts';
 import { onSettings, settings, type Quality } from './settings.ts';
 import type { createAudio } from './audio.ts';
 
 interface Actor { slot: number; model: CharacterModel; label: HTMLSpanElement; seen: number }
-interface CarActor { root: THREE.Group; label: HTMLSpanElement; text: HTMLElement; bar: HTMLElement; progress: number; busy: number }
+interface CarActor { root: THREE.Group; label: HTMLSpanElement; text: HTMLElement; bar: HTMLElement; progress: number; busy: number; paint: THREE.Group | null }
 
 const GADGET_MODELS: Record<string, 'oil' | 'rats' | 'lock' | 'trap'> = { puddle: 'oil', rats: 'rats', lock: 'lock', trap: 'trap' };
+const isGear = (kind: string): kind is GearItem => kind === 'cash' || (!GADGET_MODELS[kind] && [...GADGETS, ...MARKET].some((g) => g.kind === kind));
 const CAR_MODELS: CarKind[] = ['sedan', 'pickup', 'hatchback'];
 /** Геометрия общая, а буферы экземпляров у каждой модели свои. */
 const dispose = (root: THREE.Object3D) => {
@@ -124,6 +127,7 @@ export function createView(canvas: HTMLCanvasElement, labels: HTMLElement, audio
   const point = new THREE.Vector3();
   const effects = createEffects(scene);
   const rides = createRides(scene, effects), event = createEventView(scene, level.map);
+  const city = createCityView(scene, level.map, sun, sky, effects, rides);
   const offset = CAMERA_OFFSET.clone(), ahead = new THREE.Vector3();
   let room: Room<any, GameState> | null = null;
   let snap = true;
@@ -153,6 +157,7 @@ export function createView(canvas: HTMLCanvasElement, labels: HTMLElement, audio
       Object.assign(shadow, { left: -size, right: size, top: size, bottom: -size, far: depth });
       shadow.updateProjectionMatrix();
     };
+    if (room) city.noon(target, camera.position);
     setShadow(radius + 10, 220);
     // Прозрачное окно в кронах уводим под землю.
     level.world.setFocus(new THREE.Vector3(0, -500, 0), new THREE.Vector3(0, -510, 0));
@@ -195,6 +200,7 @@ export function createView(canvas: HTMLCanvasElement, labels: HTMLElement, audio
     dispose(level.root);
     level = buildLevel(map);
     event.setMap(map);
+    city.setMap(map);
     effects.clear();
   }
   function clearActors() {
@@ -204,6 +210,7 @@ export function createView(canvas: HTMLCanvasElement, labels: HTMLElement, audio
     items.clear();
     rides.clear();
     event.clear();
+    city.clear();
     effects.clear();
     for (const cross of crosses.values()) cross.removeFromParent();
     crosses.clear();
@@ -228,7 +235,7 @@ export function createView(canvas: HTMLCanvasElement, labels: HTMLElement, audio
         label.className = 'car';
         label.append(text, bar);
         labels.append(label);
-        car = { root: createCar(CAR_MODELS[c.model] ?? 'sedan'), label, text, bar, progress: c.progress, busy: 0 };
+        car = { root: c.vip ? createVip() : createCar(CAR_MODELS[c.model] ?? 'sedan'), label, text, bar, progress: c.progress, busy: 0, paint: null };
         car.root.position.set(c.x, 0, c.z);
         car.root.rotation.y = c.angle;
         scene.add(car.root);
@@ -239,7 +246,15 @@ export function createView(canvas: HTMLCanvasElement, labels: HTMLElement, audio
       root.position.z += (c.z - root.position.z) * k;
       turnTo(root, c.angle, 1 - Math.exp(-7 * dt));
       label.hidden = c.place === 'leaving';
-      const text = `${c.premium ? '★ ' : ''}${JOBS[c.job]!.name} · ${JOBS[c.job]!.toolName}`;
+      const work = `${c.premium ? '★ ' : ''}${JOBS[c.job]!.name} · ${JOBS[c.job]!.toolName}${c.next >= 0 && c.owner === mine ? ' + ещё одна' : ''}`;
+      const text = c.owner < 0 ? `VIP ×${GAME.vip.times}: зови первым` : c.vip ? `VIP ×${GAME.vip.times} · ${work}` : work;
+      if (c.painted !== !!car.paint) {
+        if (car.paint) car.paint.removeFromParent();
+        car.paint = c.painted ? createGraffiti() : null;
+        if (car.paint) root.add(car.paint);
+      }
+      if (c.place === 'bay') city.fuse(c, root.position.x, root.position.z, dt);
+      label.classList.toggle('vip', c.vip);
       if (car.text.textContent !== text) car.text.textContent = text;
       const repairing = c.progress > 0;
       // Искры видно издалека: так вор узнаёт, что хозяин под капотом, не подходя близко.
@@ -261,14 +276,14 @@ export function createView(canvas: HTMLCanvasElement, labels: HTMLElement, audio
   function syncItems() {
     const state = room?.state;
     if (!state?.items) return;
-    for (const [id, root] of items) if (!state.items.has(id)) { dispose(root); items.delete(id); }
+    for (const [id, root] of items) if (!state.items.has(id)) { dispose(root); items.delete(id); city.forget(id); }
     for (const [id, cross] of crosses) if (!state.items.get(id)?.broken) { cross.removeFromParent(); crosses.delete(id); }
     const taken = new Map<string, number>();
     state.items.forEach((item, id) => {
       const job = JOBS[item.job]!;
       let root = items.get(id);
       if (!root) {
-        root = GADGET_MODELS[item.kind] ? createItem(GADGET_MODELS[item.kind]!) : item.kind === 'camera' ? createCamera() : item.kind === 'tool' ? createTool(job.tool) : createPart(job.part);
+        root = isGear(item.kind) ? createGearItem(item.kind) : GADGET_MODELS[item.kind] ? createItem(GADGET_MODELS[item.kind]!) : item.kind === 'camera' ? createCamera() : item.kind === 'tool' ? createTool(job.tool) : createPart(job.part);
         items.set(id, root);
       }
       const parent = item.place === 'held' ? actors.get(item.holder)?.model.hand ?? scene : scene;
@@ -283,6 +298,10 @@ export function createView(canvas: HTMLCanvasElement, labels: HTMLElement, audio
         root.position.set(item.x + Math.sin(turn) * copy * 0.4, item.place === 'rack' ? 1.09 + copy * 0.12 : 0.06, item.z + Math.cos(turn) * copy * 0.4);
       } else { root.position.set(0, 0, 0); root.rotation.y = 0; }
       root.rotation.z = item.broken ? 0.45 : 0;
+      // Надетую коробку рисует city-view.
+      root.visible = item.kind !== 'box' || item.place !== 'held';
+      if (item.kind === 'tool') city.level(id, item.level, root);
+      if (item.glued) root.position.y -= 0.06;
       if (item.broken) {
         if (!crosses.has(id)) { const cross = createCross(); crosses.set(id, cross); scene.add(cross); }
         crosses.get(id)!.position.set(item.x, 1.9 + Math.sin(performance.now() / 250) * 0.08, item.z);
@@ -298,6 +317,7 @@ export function createView(canvas: HTMLCanvasElement, labels: HTMLElement, audio
     const k = 1 - Math.exp(-20 * dt), me = players.get(room!.sessionId);
     // ponytail: соперников прячет клиент, сервер координаты всё равно шлёт. Для игры с незнакомцами скрывать на сервере.
     const blind = room!.state.phase === 'playing' && !!me && isBlind(me);
+    const boxes = new Set([...room!.state.items.values()].filter((i) => i.kind === 'box' && i.place === 'held').map((i) => i.holder));
     players.forEach((p, id) => {
       let actor = actors.get(id);
       // В лобби игроки пересаживаются, а с местом меняется и цвет.
@@ -326,12 +346,14 @@ export function createView(canvas: HTMLCanvasElement, labels: HTMLElement, audio
       root.visible = p.stun > 0 || p.immunity === 0 || Math.floor(p.immunity * 8) % 2 === 0;
       if (id !== room?.sessionId) {
         // Пешего видно только рядом, водителя слышно и видно всегда. Из-под капота не видно никого.
-        const hidden = blind || (room!.state.phase === 'playing' && !p.driving && !!me && Math.hypot(p.x - me.x, p.z - me.z) > SIGHT);
+        const hidden = blind || (room!.state.phase === 'playing' && !p.driving && !!me && !canSee(room!.state, me, p, level.map));
         actor.seen = Math.max(0, Math.min(1, actor.seen + (hidden ? -dt : dt) * 6));
         if (blind || actor.seen === 0) root.visible = false;
         root.scale.setScalar(Math.max(0.01, actor.seen));
-        actor.label.hidden = hidden;
+        // Коробка без подписи: издалека это просто мусор.
+        actor.label.hidden = hidden || boxes.has(id);
       }
+      city.wear(id, p, boxes.has(id), root);
       actor.model.animate({ speed: p.driving ? 0 : p.speed, stunned: p.stun > 0, pushing: p.pushTime > 0 || p.working }, dt);
       const text = p.connected ? p.name : `${p.name} (нет связи)`;
       if (actor.label.textContent !== text) actor.label.textContent = text;
@@ -427,7 +449,7 @@ export function createView(canvas: HTMLCanvasElement, labels: HTMLElement, audio
     }
     syncActors(dt);
     const self = room?.state?.players?.get(room.sessionId);
-    if (self) event.sync(room!.state, self, rides.root, dt);
+    if (self) { event.sync(room!.state, self, rides.root, dt); city.sync(room!.state, self, target, camera.position, dt); }
     if (room?.state?.phase === 'playing') level.map.machines.forEach((m, i) => {
       const spinning = [...room!.state.players.values()].some((p) => p.act === 'spin' && Math.hypot(p.x - m.x, p.z - m.z) < 3);
       if (spinning && Math.random() < dt * 9) effects.sparks(m.x, 2.7, m.z, 2);
