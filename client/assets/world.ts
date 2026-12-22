@@ -146,6 +146,30 @@ function tradingPost(p: Parts, roofParts: Parts, r: FixtureRect) {
   }
 }
 
+/** Однорукий бандит. Экран смотрит на юг, к камере, рычаг с внешней стороны. */
+function slotMachine(p: Parts, x: number, z: number, side: number) {
+  const red = 0xd9385e, pink = 0xff6cb4;
+  p.frame({ x, z });
+  p.box(ink,0,.12,0,1.7,.24,1.2);
+  p.box(red,0,.72,0,1.56,1,1.04);
+  p.box(gold,0,1.25,.1,1.66,.12,1.2);
+  p.box(red,0,1.75,-.12,1.56,.95,.8);
+  p.box(ink,0,1.76,.29,1.3,.66,.06);
+  for (const [k,color] of [steel,gold,pink].entries()) {
+    p.box(0xfff0cc,(k-1)*.41,1.76,.33,.34,.52,.05);
+    p.part('round',color,(k-1)*.41,1.76,.36,.24,.24,.1);
+  }
+  p.box(ink,0,.62,.54,.8,.24,.06);
+  p.box(gold,0,2.32,-.12,1.7,.2,.94);
+  p.part('ring',gold,0,2.8,-.12,1.05,1.05,.7);
+  p.part('round',pink,0,2.8,-.12,.5,.5,.4);
+  for (const s of [-1,1]) for (const y of [1.45,1.75,2.05]) p.part('round',0xffe27a,s*.72,y,.3,.12,.12,.1);
+  p.box(steel,side*.88,1.5,0,.14,.14,.14);
+  p.box(steel,side*.94,1.85,0,.08,.75,.08);
+  p.part('round',0xffe27a,side*.94,2.28,0,.27,.27,.27);
+  p.frame();
+}
+
 export function createWorld(map: MapDef): WorldModel {
   const p=new Parts(), trees=new Parts(), lamps=new Parts(), ground=new Parts(), parts=[p,trees,lamps];
   ground.box(0xffffff,0,-.14,0,2*map.radius+90,.28,2*map.radius+90);
@@ -174,6 +198,7 @@ export function createWorld(map: MapDef): WorldModel {
     switch (r.fixture) {
       case 'wall': case 'rack': workshop(p,trees,map,r); break;
       case 'shop': tradingPost(p,trees,r); break;
+      case 'slot': slotMachine(p,x,z,r.side ?? 1); break;
       case 'pine': case 'birch':
         tree(trees,x,z,r.fixture==='pine',w);
         undergrowth(p,x+Math.sign(x)*1.03,z,i);

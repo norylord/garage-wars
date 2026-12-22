@@ -30,6 +30,8 @@ export interface MapDef {
   dumps: [Rect, ...Rect[]];
   /** Магазин крутых деталей в центре карты. counters: точки, где игрок стоит при покупке. */
   shop: { building: Rect; counters: [Point, Point] };
+  /** Игровые автоматы у боковых стен магазина. */
+  machines: [Rect, Rect];
   /** Всё, сквозь что нельзя пройти: стены, стойки, заборы, хлам, деревья. */
   colliders: Rect[];
 }

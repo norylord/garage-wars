@@ -1,4 +1,5 @@
 import { schema, t, type SchemaType } from '@colyseus/schema';
+import { GAME } from '../shared/game.ts';
 
 export const Player = schema({
   name: t.string().default(''),
@@ -13,6 +14,8 @@ export const Player = schema({
   immunity: t.number().default(0),
   pushTime: t.number().default(0),
   money: t.number().default(0),
+  /** Ставка в казино, выбранная ползунком. */
+  stake: t.number().default(GAME.casino.stake),
   rating: t.number().default(0),
   working: t.boolean().default(false),
   /** Что игрок сейчас удерживает и насколько это готово, 0–1. */
@@ -123,6 +126,18 @@ export const Limo = schema({
 }, 'Limo');
 export type Limo = SchemaType<typeof Limo>;
 
+/** Игровой автомат. */
+export const Machine = schema({
+  /** Кто подкрутил, -1: никто. */
+  rig: t.number().default(-1),
+  /** Последняя игра: чья, что выпало на барабанах (0–2, 2: лимузин), выигрыш и какая по счёту. */
+  by: t.number().default(-1),
+  reels: t.string().default('012'),
+  win: t.number().default(0),
+  spins: t.number().default(0),
+}, 'Machine');
+export type Machine = SchemaType<typeof Machine>;
+
 export const Result = schema({
   id: t.string().default(''),
   name: t.string().default(''),
@@ -148,6 +163,7 @@ export const GameState = schema({
   rides: t.map(Ride),
   hazards: t.map(Hazard),
   limo: t.ref(Limo),
+  machines: t.array(Machine),
   /** Итог раунда по убыванию денег. Не меняется, если кто-то вышел или вошёл. */
   results: t.array(Result),
 }, 'GameState');

@@ -1,6 +1,6 @@
 import type { Room } from '@colyseus/sdk';
 import type { Car, GameState, Player } from '../server/state.ts';
-import { GADGETS, GAME, GOODS, JOBS, atDump, atShop, inYard, isBlind } from '../shared/game.ts';
+import { GADGETS, GAME, GOODS, JOBS, atDump, atMachine, atShop, inYard, isBlind } from '../shared/game.ts';
 import { mapFor } from '../shared/map.ts';
 import { CONFIG } from '../shared/config.ts';
 import { GARAGE_COLORS } from './assets/index.ts';
@@ -172,6 +172,42 @@ function limoBanner({ limo, timeLeft, players, size }: GameState, me: Player | u
   text($('limo-pay'), '$' + limo.pay);
 }
 
+const REELS: IconName[] = ['wrench', 'wheel', 'limo'];
+const slider = $('stake') as HTMLInputElement;
+Object.assign(slider, { min: GAME.casino.min, max: GAME.casino.max, step: GAME.casino.step });
+$('odds').replaceChildren(...GAME.casino.prizes.map(({ times }, i) => {
+  const el = node('span');
+  el.append(icon(REELS[i]!), `×${times}`, node('b'));
+  return el;
+}));
+let reelsKey = '', shownSpin = '';
+/** Барабаны, ставка и выигрыши. Возвращает true, если игрок стоит у автомата. */
+function casino(state: GameState, me: Player | undefined): boolean {
+  const index = me && !me.driving ? atMachine(me, mapFor(state.size)) : -1, machine = state.machines[index];
+  // Ставку с сервера берём, только когда панель открывается: дальше ею управляет ползунок.
+  if (me && machine && $('casino').hidden) { slider.value = String(me.stake); shownSpin = `${index}:${machine.spins}`; }
+  hide($('casino'), !machine);
+  if (!me || !machine) return false;
+  const spinning = me.act === 'spin', spin = `${index}:${machine.spins}`, own = machine.by === me.slot && machine.spins > 0;
+  if (spin !== shownSpin) {
+    shownSpin = spin;
+    if (own && machine.reels === '222') confetti(['#ffcd53', '#ff6cb4', '#fff3d4']);
+  }
+  const reels = spinning ? [7, 5, 3].map((n) => Math.floor(performance.now() / 90 * n) % 3).join('') : machine.reels;
+  if (reelsKey !== reels) {
+    reelsKey = reels;
+    [...reels].forEach((face, i) => $('reels').children[i]!.replaceChildren(icon(REELS[Number(face)]!)));
+  }
+  $('casino').classList.toggle('spinning', spinning);
+  $('casino').classList.toggle('won', !spinning && own && machine.win > 0);
+  const stake = Number(slider.value), { min, max, prizes } = GAME.casino;
+  slider.style.setProperty('--fill', `${(stake - min) / (max - min) * 100}%`);
+  text($('stake-value'), '$' + stake);
+  prizes.forEach(({ times }, i) => text($('odds').children[i]!.lastElementChild!, '$' + stake * times));
+  text($('spin-result'), spinning ? 'Крутится…' : !own ? 'Испытай удачу' : machine.win ? `+$${machine.win}` : 'Мимо');
+  return true;
+}
+
 export function updateHud(room: Room<any, GameState>) {
   const { state, sessionId } = room;
   if (!state?.players) return;
@@ -231,7 +267,7 @@ export function updateHud(room: Room<any, GameState>) {
       hand.append(icon(gadget ? GADGET_ICONS[gadget.kind]! : camera ? 'camera' : tool ? job.tool : job.part), node('b', gadget ? gadget.name : camera ? 'камера' : tool ? job.toolName : job.partName), node('kbd', 'G'));
     } else hand.append(node('b', 'Пусто'));
   }
-  const place = !me ? '' : !held && !me.driving && atDump(me, mapFor(state.size)) ? 'dump' : atShop(me, mapFor(state.size)) ? 'shop' : '';
+  const place = casino(state, me) || !me ? '' : !held && !me.driving && atDump(me, mapFor(state.size)) ? 'dump' : atShop(me, mapFor(state.size)) ? 'shop' : '';
   hide($('shop'), !place);
   if (place && counter !== place) {
     counter = place;

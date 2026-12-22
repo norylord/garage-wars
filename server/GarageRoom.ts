@@ -50,6 +50,7 @@ export class GarageRoom extends Room {
     this.onMessage('nitro', (client: Client, down: unknown) => this.round.nitro(client.sessionId, down === true));
     this.round.launch = (id, vx, vz) => { const motion = this.motions.get(id); if (motion) Object.assign(motion, { kx: vx, kz: vz }); };
     this.onMessage('buy', (client: Client, job: unknown) => this.round.buy(client.sessionId, job));
+    this.onMessage('stake', (client: Client, stake: unknown) => this.round.bet(client.sessionId, stake));
     this.onMessage('drop', (client: Client) => this.round.drop(client.sessionId));
     this.onMessage('start', async (client: Client) => {
       if (client.sessionId !== this.state.host || this.state.phase === 'playing') return;

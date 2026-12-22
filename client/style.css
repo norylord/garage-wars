@@ -41,7 +41,7 @@ h1 em { color: var(--yellow) }
 summary { cursor: pointer; width: fit-content }
 #error { font-size: 13px; color: #922f18 }
 #hud { position: fixed; inset: 0; pointer-events: none }
-#hud button,#panel { pointer-events: auto }
+#hud button,#hud input,#panel { pointer-events: auto }
 #hud:not([data-phase="playing"]) .race { display: none }
 #copy,#leave { position: absolute; top: var(--edge) }
 #copy { left: var(--edge); display: flex; align-items: center; gap: 10px; background: var(--cream); padding: 5px 10px }
@@ -113,6 +113,21 @@ h2 { text-transform: uppercase; font-style: italic; letter-spacing: -1.3px; font
 #shop { width: clamp(520px,42vw,680px); border: var(--rim); background: #96603c; padding: 0 5px 7px; box-shadow: 0 4px var(--ink) }
 #shop h3 { margin: -2px auto 5px; border-color: var(--yellow) }
 #prices { display: grid; grid-template-columns: repeat(6,1fr); gap: 4px }
+#casino { display: grid; grid-template-columns: auto auto; column-gap: 14px; align-items: center; border: var(--rim); background: #a82848; color: var(--cream); padding: 0 10px 8px; box-shadow: 0 4px var(--ink) }
+#casino h3 { grid-column: span 2; margin: -2px auto 7px; border-color: #ff6cb4 }
+#reels { display: flex; gap: 5px; padding: 5px; background: var(--ink); border: 3px solid var(--yellow); border-radius: 4px; grid-row: span 3 }
+#reels i { display: grid; place-items: center; width: 52px; height: 52px; background: linear-gradient(#cbbf9f,#fffaf0 35% 65%,#cbbf9f) }
+#reels .icon { width: 38px; height: 38px }
+#casino.spinning #reels .icon { filter: blur(1.5px); transform: scaleY(1.25) }
+#casino.won #reels { border-color: #7fd06a; box-shadow: 0 0 0 4px #7fd06a88 }
+#odds { display: flex; gap: 10px; font-size: 12px; font-weight: 800 }
+#odds > span { display: flex; align-items: center; gap: 3px }
+#odds .icon { width: 18px; height: 18px }
+#odds b { color: var(--yellow) }
+#casino label { display: grid; grid-template-columns: auto 46px 1fr; align-items: center; gap: 6px; margin: 5px 0; font-size: 12px; font-weight: 800 }
+#casino output { color: var(--yellow); font-size: 16px }
+#stake { width: 100%; min-width: 120px }
+#spin-result { font: italic 950 20px/1.1 var(--display); color: var(--yellow) }
 #prices.few { grid-template-columns: repeat(4,1fr) }
 .price { display: grid; grid-template-columns: auto 1fr; align-items: center; justify-items: start; gap: 3px; border: 2px solid var(--ink); padding: 4px; background: var(--cream); font-size: 11px }
 .price strong { grid-column: span 2; hyphens: auto; min-width: 0; max-width: 100%; overflow-wrap: anywhere; line-height: 1.15; min-height: 2.3em }
@@ -181,8 +196,8 @@ kbd { font: 800 11px/1 "Segoe UI",Arial,sans-serif; background: #fff6db; border:
 button { transition: filter .13s, translate .08s, box-shadow .08s }
 .options label { display: flex; justify-content: space-between; font-weight: 900 }
 .options h3 { margin-top: 4px }
-#volume { appearance: none; height: 18px; padding: 0; background: linear-gradient(var(--yellow) 0 0) 0 / var(--fill) 100% no-repeat #5b6a5f; cursor: pointer }
-#volume::-webkit-slider-thumb { appearance: none; width: 18px; height: 28px; background: var(--red); border: var(--rim); border-radius: 3px }
+#volume,#stake { appearance: none; height: 18px; padding: 0; background: linear-gradient(var(--yellow) 0 0) 0 / var(--fill) 100% no-repeat #5b6a5f; cursor: pointer }
+#volume::-webkit-slider-thumb,#stake::-webkit-slider-thumb { appearance: none; width: 18px; height: 28px; background: var(--red); border: var(--rim); border-radius: 3px }
 .choice { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px }
 .choice button { background: #e2d1a9; padding: 8px 4px; font-size: 14px }
 .choice [aria-pressed="true"] { background: var(--metal); color: var(--cream) }

@@ -131,6 +131,9 @@ $('join').addEventListener('submit', (e) => {
   connect((c, name) => c.joinById<GameState>(codeInput.value.trim().toUpperCase(), { name }));
 });
 $('leave').addEventListener('click', leaveRoom);
+$('stake').addEventListener('input', (e) => room?.send('stake', (e.currentTarget as HTMLInputElement).valueAsNumber));
+// Иначе ползунок оставил бы себе стрелки, которыми ходит игрок.
+for (const type of ['change', 'pointerup']) $('stake').addEventListener(type, (e) => (e.currentTarget as HTMLElement).blur());
 $('start').addEventListener('click', (e) => {
   (e.currentTarget as HTMLElement).blur();
   room?.send('start');

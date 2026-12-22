@@ -5,7 +5,7 @@ import { RIDE, TOW, collide, onAxis, parkingSpot, stepRide, touch, tow, type Rid
 import { resolveMap } from '../shared/sim.ts';
 import { place } from '../shared/map.ts';
 import { arrive, enterBay, leaveBay, leaveQueue, type Waypoint } from './routes.ts';
-import { Car, Garage, Hazard, Item, Result, Ride, type GameState, type Player } from './state.ts';
+import { Car, Garage, Hazard, Item, Machine, Result, Ride, type GameState, type Player } from './state.ts';
 
 /** Сообщение владельцу сервиса. */
 export type Notify = (slot: number, text: string, good: boolean) => void;
@@ -89,6 +89,8 @@ export class Round {
     this.traffic.clear();
     this.state.hazards.clear();
     Object.assign(this.state.limo, { phase: 'wait', timer: GAME.limo.first, tow: -1, progress: 0, number: 0, pay: GAME.limo.pay[0] });
+    this.state.machines.clear();
+    for (const _ of this.map.machines) this.state.machines.push(new Machine());
     this.routes.clear();
     this.holding.clear();
     this.blind.clear();
@@ -281,6 +283,11 @@ export class Round {
         this.freeLimo();
         this.notify(player.slot, 'Трос отцеплен', true);
         break;
+      case 'spin': this.spin(player, this.state.machines[action.machine!]!); break;
+      case 'rig':
+        this.state.machines[action.machine!]!.rig = player.slot;
+        this.notify(player.slot, 'Автомат подкручен: следующая чужая ставка твоя', true);
+        break;
       case 'unplug':
         this.garage(victim)!.camera = 2;
         this.notify(player.slot, 'Камера отключена', true);
@@ -288,6 +295,34 @@ export class Round {
         this.notify(victim, 'Камера отключена! Включи её у задней стены', false);
         break;
     }
+  }
+
+  /** Ставка с ползунка. Приходит от игрока, поэтому проверяется целиком. */
+  bet(id: string, raw: unknown) {
+    const player = this.state.players.get(id), { min, max, step } = GAME.casino;
+    if (player && typeof raw === 'number' && raw >= min && raw <= max && raw % step === 0) player.stake = raw;
+  }
+
+  private spin(player: Player, machine: Machine) {
+    const { stake } = player, { prizes } = GAME.casino;
+    if (player.money < stake) return this.notify(player.slot, `Не хватает денег: ставка $${stake}`, false);
+    player.money -= stake;
+    const cheat = machine.rig === player.slot ? undefined : this.players().find((p) => p.slot === machine.rig);
+    let roll = cheat ? 1 : this.random();
+    const face = prizes.findIndex((p) => (roll -= p.chance) < 0), pick = () => Math.floor(this.random() * prizes.length);
+    const win = face < 0 ? 0 : stake * prizes[face]!.times;
+    let reels = [face, face, face];
+    if (face < 0) {
+      const a = pick(), b = pick(), c = pick();
+      reels = [a, b, a === b && b === c ? (c + 1) % prizes.length : c];
+    }
+    Object.assign(machine, { by: player.slot, reels: reels.join(''), win, spins: machine.spins + 1 });
+    player.money += win;
+    if (!cheat) return;
+    machine.rig = -1;
+    cheat.money += stake;
+    this.notify(cheat.slot, `Подкрутка сработала! ${player.name} дарит тебе $${stake}`, true);
+    this.notify(player.slot, `Автомат подкручен! $${stake} забирает ${cheat.name}`, false);
   }
 
   private exitRide(player: Player) {
@@ -590,6 +625,7 @@ export class Round {
     this.hit(id);
     this.state.garages.delete(String(player.slot));
     if (this.state.limo.tow === player.slot) this.freeLimo();
+    for (const m of this.state.machines) if (m.rig === player.slot) m.rig = -1;
     for (const h of [...this.state.hazards.values()]) if (h.slot === player.slot) this.state.hazards.delete(h.id);
     this.state.rides.delete(String(player.slot));
     this.rideMotion.delete(player.slot);
@@ -598,7 +634,7 @@ export class Round {
   }
 
   private action(key: ActionKey, id: string, player: Player) {
-    const world = { cars: this.cars(), items: this.items(), garages: [...this.state.garages.values()], rides: [...this.state.rides.values()], hazards: [...this.state.hazards.values()], limo: this.state.limo };
+    const world = { cars: this.cars(), items: this.items(), garages: [...this.state.garages.values()], rides: [...this.state.rides.values()], hazards: [...this.state.hazards.values()], limo: this.state.limo, machines: [...this.state.machines] };
     return findAction(key, player, this.held(id), world, this.map);
   }
 

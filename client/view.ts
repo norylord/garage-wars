@@ -428,6 +428,12 @@ export function createView(canvas: HTMLCanvasElement, labels: HTMLElement, audio
     syncActors(dt);
     const self = room?.state?.players?.get(room.sessionId);
     if (self) event.sync(room!.state, self, rides.root, dt);
+    if (room?.state?.phase === 'playing') level.map.machines.forEach((m, i) => {
+      const spinning = [...room!.state.players.values()].some((p) => p.act === 'spin' && Math.hypot(p.x - m.x, p.z - m.z) < 3);
+      if (spinning && Math.random() < dt * 9) effects.sparks(m.x, 2.7, m.z, 2);
+      // Подкрученный автомат изредка дымит: внимательный заметит.
+      if ((room!.state.machines[i]?.rig ?? -1) >= 0 && Math.random() < dt * 0.7) effects.steam(m.x, m.z);
+    });
     effects.update(dt);
     syncCars(dt);
     syncItems();

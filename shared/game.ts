@@ -39,6 +39,15 @@ export const GAME = {
     /** Насколько близко к сервису его нужно притащить. */
     yard: 7.5,
   },
+  /**
+   * Автомат: 70% ставок проигрывают, в среднем возвращается 94%. Проверяет test/casino.test.ts.
+   * Самый большой выигрыш, 50 × 5 = $250, меньше цены всего магазина: одним спином игру не решить.
+   */
+  casino: {
+    min: 10, max: 50, step: 5, stake: 20, spin: 2, rig: 2, reach: 1.3,
+    /** По номерам барабанов: ключ, колесо, лимузин. */
+    prizes: [{ times: 2, chance: 0.12 }, { times: 3, chance: 0.1 }, { times: 5, chance: 0.08 }],
+  },
   /** Во столько раз быстрее ремонт, когда на стойке лежит второй такой же инструмент. */
   spareBoost: 1.25,
   car: { speed: 9, w: 1.7, d: 3.8 },
@@ -110,15 +119,19 @@ export interface RideView {
   /** Через сколько секунд болты снова можно открутить. */
   guard: number;
 }
-export interface Actor extends Point { slot: number; driving: boolean }
-export interface World { cars: CarView[]; items: ItemView[]; garages: GarageView[]; rides: RideView[]; hazards: HazardView[]; limo: LimoView }
+export interface MachineView {
+  /** Кто подкрутил автомат, -1: никто. */
+  rig: number;
+}
+export interface Actor extends Point { slot: number; driving: boolean; money: number; stake: number }
+export interface World { cars: CarView[]; items: ItemView[]; garages: GarageView[]; rides: RideView[]; hazards: HazardView[]; limo: LimoView; machines: MachineView[] }
 /** E: основное действие. F: сломать чужой инструмент. */
 export type ActionKey = 'e' | 'f';
 
 export interface Action {
   type: 'pick' | 'putBack' | 'install' | 'repair' | 'fix' | 'replace' | 'steal' | 'break' | 'poach' | 'close' | 'open' | 'mount' | 'unplug' | 'plug'
     | 'enter' | 'exit' | 'loosen' | 'check' | 'rebolt'
-    | 'pour' | 'rats' | 'lock' | 'trap' | 'clean' | 'disarm' | 'chase' | 'hook' | 'unhook' | 'service';
+    | 'pour' | 'rats' | 'lock' | 'trap' | 'clean' | 'disarm' | 'chase' | 'hook' | 'unhook' | 'service' | 'spin' | 'rig';
   /** Сколько удерживать клавишу. 0: срабатывает сразу. */
   seconds: number;
   /** Над чем рисовать подсказку. */
@@ -126,6 +139,8 @@ export interface Action {
   /** Чей сервис страдает. Есть только у подлянок. */
   victim?: number;
   item?: ItemView; car?: CarView; job?: number; ride?: RideView; hazard?: HazardView;
+  /** Номер автомата в казино. */
+  machine?: number;
 }
 
 /** Ключ нельзя украсть или сломать, чтобы заработать можно было всегда. */
@@ -148,12 +163,14 @@ export const limoShape = (l: LimoView) => ({ x: l.x, z: l.z, angle: l.angle, axl
 export const signPoint = (map: MapDef, slot: number): Point => place(map.garages[slot]!, 3.6, 5.5);
 /** Место камеры у задней стены сервиса. */
 export const cameraPoint = (map: MapDef, slot: number): Point => place(map.garages[slot]!, 0, -4.3);
-/** Кто чинит машину, тот не видит соперников. */
-export const isBlind = (p: { act: string }) => p.act === 'repair';
+/** Кто чинит машину или играет в казино, тот не видит соперников. */
+export const isBlind = (p: { act: string }) => p.act === 'repair' || p.act === 'spin';
+/** Автомат, у которого стоит игрок, или -1. */
+export const atMachine = (p: Point, map: MapDef) => map.machines.findIndex((m) => rectDistance(p, m) <= GAME.casino.reach);
 const away = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Что сделает клавиша прямо сейчас. Сервер выполняет, клиент по ней же рисует подсказку. */
-export function findAction(key: ActionKey, p: Actor, held: ItemView | undefined, { cars, items, garages, rides, hazards, limo }: World, map: MapDef): Action | null {
+export function findAction(key: ActionKey, p: Actor, held: ItemView | undefined, { cars, items, garages, rides, hazards, limo, machines }: World, map: MapDef): Action | null {
   const { reach, prank, camera, gadget } = GAME;
   // Расстояние делится на дальность, чтобы честно сравнивать машину, предмет и табличку.
   const found: { score: number; action: Action }[] = [];
@@ -169,6 +186,14 @@ export function findAction(key: ActionKey, p: Actor, held: ItemView | undefined,
   }
   if (key === 'e' && live && limo.tow >= 0 && limo.tow !== p.slot) add(limoGap, GAME.limo.reach, { type: 'unhook', seconds: GAME.limo.unhook, at: limo });
   if (key === 'e' && live && limo.tow < 0 && inYard(limo, map, p.slot)) add(limoGap, GAME.limo.reach, { type: 'service', seconds: GAME.limo.repair, at: limo });
+  const machine = atMachine(p, map);
+  if (machine >= 0 && machines[machine]) {
+    const at = map.machines[machine]!, gap = rectDistance(p, at), { casino } = GAME;
+    // Без денег клавиша срабатывает сразу: сервер ответит, сколько не хватает.
+    if (key === 'e') add(gap, casino.reach, { type: 'spin', seconds: p.money < p.stake ? 0 : casino.spin, at, machine });
+    // Чужую подкрутку можно перебить своей. Иначе пропавшая подсказка выдавала бы подкрученный автомат.
+    else if (!held && machines[machine].rig !== p.slot) add(gap, casino.reach, { type: 'rig', seconds: casino.rig, at, machine });
+  }
   const toCar = (c: CarView) => rectDistance(p, carRect(c));
 
   for (const ride of rides) {

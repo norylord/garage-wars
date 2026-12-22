@@ -1,7 +1,7 @@
 import { CONFIG } from './config.ts';
 import type { GarageDef, MapDef, Point, Rect } from './map-types.ts';
 
-export type Fixture = 'wall' | 'rack' | 'pine' | 'birch' | 'stump' | 'boulder' | 'log' | 'scrap' | 'shop' | 'fire' | 'lantern';
+export type Fixture = 'wall' | 'rack' | 'pine' | 'birch' | 'stump' | 'boulder' | 'log' | 'scrap' | 'shop' | 'slot' | 'fire' | 'lantern';
 export interface FixtureRect extends Rect { fixture: Fixture; garage?: number; /** В какую сторону от столба висит фонарь. */ side?: number }
 
 /** Точка мира в осях прямоугольника. */
@@ -90,6 +90,8 @@ function build(size: number): MapDef {
   });
   const shop: MapDef['shop'] = { building: { x: 0, z: 0, w: 7, d: 5 }, counters: [{ x: 0, z: -3.75 }, { x: 0, z: 3.75 }] };
   fixture('shop', 0, 0, 7, 5);
+  const machines: MapDef['machines'] = [{ x: 5.2, z: 0.4, w: 1.7, d: 1.2 }, { x: -5.2, z: 0.4, w: 1.7, d: 1.2 }];
+  for (const m of machines) colliders.push({ fixture: 'slot', ...m, side: Math.sign(m.x) });
   const pile = (sx: number, sz: number) => ({ x: sx * 7.4, z: sz * 7.4, w: 3, d: 3 });
   const dumps: MapDef['dumps'] = [pile(-1, -1), pile(1, 1), ...(size > 4 ? [pile(1, -1), pile(-1, 1)] : [])];
   for (const r of dumps) fixture('scrap', r.x, r.z, r.w, r.d);
@@ -113,7 +115,7 @@ function build(size: number): MapDef {
     wood.push({ kind, x, z, w, d });
   }
   sectors.forEach((_, i) => { for (const { kind, x, z, w, d } of wood) if (kind !== 'lantern') local(i, kind, x, z, w, d); });
-  return { size, ring, road, radius, garages: garages as MapDef['garages'], shop, dumps, colliders };
+  return { size, ring, road, radius, garages: garages as MapDef['garages'], shop, dumps, machines, colliders };
 }
 
 const maps = new Map<number, MapDef>();

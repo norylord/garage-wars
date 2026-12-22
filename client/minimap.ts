@@ -71,6 +71,7 @@ export function createMinimap(canvas: HTMLCanvasElement, background: () => HTMLC
       ctx.restore();
       if ((state.garages.get(String(slot))?.alarm ?? 0) > 0) sign(g.floor, '!', '#ffdc72');
     });
+    for (const m of map.machines) dot(m, 7, '#ff5fa8', '#fff');
     sign(map.shop.building, 'Магазин', '#ffd166');
     state.hazards.forEach((h) => {
       // Свои ловушки помнит карта, чужие ищи глазами. Крысы у тебя дома видны сразу.

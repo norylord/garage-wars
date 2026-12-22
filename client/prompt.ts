@@ -13,7 +13,7 @@ export interface PromptRow {
 }
 export interface Prompt { rows: PromptRow[]; at: Point; height: number; type: Action['type'] }
 
-function describe(a: Action): string {
+function describe(a: Action, stake: number): string {
   const job = JOBS[a.item?.job ?? a.job ?? 0]!;
   const gadget = GADGETS.find((g) => g.kind === a.item?.kind);
   const name = gadget ? gadget.name : a.item?.kind === 'camera' ? 'камеру' : a.item?.kind === 'part' ? job.partName : job.toolName;
@@ -47,16 +47,18 @@ function describe(a: Action): string {
     case 'hook': return 'Подцепить лимузин';
     case 'unhook': return 'Отцепить трос';
     case 'service': return 'Чинить лимузин';
+    case 'spin': return `Крутить за $${stake}`;
+    case 'rig': return 'Подкрутить автомат';
   }
 }
-const HEIGHT: Partial<Record<Action['type'], number>> = { repair: 3.9, install: 3.9, poach: 3.9, close: 2.8, open: 2.8, enter: 2.2, loosen: 2.2, check: 2.2, rebolt: 2.2, hook: 3.4, unhook: 3.4, service: 3.4, pour: 2.6, trap: 2.6, rats: 2.6, clean: 1, disarm: 1, chase: 1.2, mount: 1.5, unplug: 2.8, plug: 2.8, replace: 1.8, pick: 1.2 };
+const HEIGHT: Partial<Record<Action['type'], number>> = { repair: 3.9, install: 3.9, poach: 3.9, close: 2.8, open: 2.8, enter: 2.2, loosen: 2.2, check: 2.2, rebolt: 2.2, hook: 3.4, unhook: 3.4, service: 3.4, spin: 3.6, rig: 3.6, pour: 2.6, trap: 2.6, rats: 2.6, clean: 1, disarm: 1, chase: 1.2, mount: 1.5, unplug: 2.8, plug: 2.8, replace: 1.8, pick: 1.2 };
 
 /** Подсказка над предметом, с которым можно что-то сделать. */
 export function buildPrompt(state: GameState, id: string): Prompt | null {
   const me = state.players.get(id);
   if (!me || state.phase !== 'playing' || me.stun > 0) return null;
   const items = [...state.items.values()];
-  const world = { items, cars: [...state.cars.values()], garages: [...state.garages.values()], rides: [...state.rides.values()], hazards: [...state.hazards.values()], limo: state.limo };
+  const world = { items, cars: [...state.cars.values()], garages: [...state.garages.values()], rides: [...state.rides.values()], hazards: [...state.hazards.values()], limo: state.limo, machines: [...state.machines] };
   const held = items.find((i) => i.place === 'held' && i.holder === id);
   const actions = (['e', 'f'] as ActionKey[]).flatMap((key) => {
     const action = findAction(key, me, held, world, mapFor(state.size));
@@ -71,8 +73,8 @@ export function buildPrompt(state: GameState, id: string): Prompt | null {
     height: HEIGHT[first.type] === undefined || first.item?.place === 'rack' ? 2 : HEIGHT[first.type]!,
     rows: actions.map(({ key, action }) => ({
       key: key.toUpperCase(),
-      text: describe(action),
-      danger: action.victim !== undefined,
+      text: describe(action, me.stake),
+      danger: action.victim !== undefined || action.type === 'rig',
       progress: action.seconds === 0 ? null
         : action.type === 'repair' ? action.car!.progress
         : action.type === 'service' ? state.limo.progress

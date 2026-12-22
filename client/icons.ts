@@ -5,6 +5,7 @@ const art = {
   trap: '<path fill="#75888a" d="m3 13 3-7 3 5 4-7 3 6 4-6 2 7 5-4 2 7-5 8H8z"/><ellipse cx="16" cy="18" rx="8" ry="5" fill="#efb44d"/><path fill="#b3c4bc" d="m3 17 6 4 1-5 5 6 3-6 4 5 6-7-2 11-11 4-10-5z"/>',
   nitro: '<g transform="rotate(18 16 16)"><path fill="#f3ad42" d="M7 3h6v5H7zm12 0h6v5h-6z"/><rect x="4" y="7" width="12" height="22" rx="5" fill="#3989e4"/><rect x="16" y="7" width="12" height="22" rx="5" fill="#3989e4"/><path fill="#bad2d0" d="M4 13h24v4H4z"/></g>',
   bolts: '<path fill="#a9c2c3" d="m6 3 7 1 4 6-4 4 10 10-4 4L9 17l-4 2-3-8z"/><path d="m14 21 5-3m-2 6 5-3"/><path fill="#f3ad42" fill-rule="evenodd" d="m23 10 6 4 1 7-6 4-7-3-1-8z M23 15l-3 3 3 3 3-3z"/>',
+  slot: '<path d="M27 9v9h-3" fill="none"/><circle cx="27" cy="7" r="3" fill="#ffcc47"/><rect x="3" y="4" width="21" height="25" rx="3" fill="#d9385e"/><path fill="#fff1d3" d="M6 9h15v9H6z"/><path d="M11 9v9m5-9v9M9 24h9"/>',
   limo: '<path fill="#ffc545" d="m2 18 5-2 4-5h10l4 5 5 2v6H2z"/><path fill="#54798b" d="m8 16 3-4h10l3 4z"/><path d="M16 12v4"/><path fill="#ffd658" d="m10 4 4 2 2-4 3 4 3-2-2 6h-8z"/><g fill="#455153"><circle cx="8" cy="24" r="3"/><circle cx="25" cy="24" r="3"/></g>',
   sound: '<path fill="#ffca59" d="M3 12h6l8-7v22l-8-7H3z"/><path d="M21 11q5 5 0 10m4-15q9 10 0 20" fill="none"/>',
   mute: '<path fill="#adc8c3" d="M3 12h6l8-7v22l-8-7H3z"/><path d="m21 12 8 8m0-8-8 8" stroke="#d85a49" stroke-width="3"/>',

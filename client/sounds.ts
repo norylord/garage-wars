@@ -14,6 +14,7 @@ const snapshot = (s: GameState) => ({
   garages: new Map([...s.garages].map(([id, g]) => [id, { alarm: g.alarm, closed: g.closed, camera: g.camera, lock: g.lock }])),
   rides: new Map([...s.rides].map(([id, r]) => [id, { broken: r.broken, pace: Math.hypot(r.speed, r.slip) }])),
   hazards: new Map([...s.hazards].map(([id, h]) => [id, { kind: h.kind, uses: h.uses, x: h.x, z: h.z }])),
+  spins: [...s.machines].map((m) => m.spins),
   limo: { phase: s.limo.phase, timer: s.limo.timer, tow: s.limo.tow, progress: s.limo.progress },
 });
 
@@ -21,7 +22,7 @@ const snapshot = (s: GameState) => ({
 export function createSounds(audio: ReturnType<typeof createAudio>) {
   let old: ReturnType<typeof snapshot> | null = null, last = performance.now();
   const walked = new Map<string, number>();
-  let honked = 0;
+  let honked = 0, clicked = 0;
 
   return {
     reset() { old = null; walked.clear(); },
@@ -105,6 +106,9 @@ export function createSounds(audio: ReturnType<typeof createAudio>) {
         const caught = [...state.players.values()].some((p) => p.stun > 0 && Math.hypot(p.x - h.x, p.z - h.z) < 3);
         if (caught) play(h.kind === 'trap' ? 'trap' : 'splat', h, 24);
       }
+      // Барабаны щёлкают, пока их крутят.
+      if (now - clicked > 110) state.players.forEach((p) => { if (p.act === 'spin') { clicked = now; play('tick', p, 14); } });
+      state.machines.forEach((m, i) => { if (m.by === me.slot && m.spins !== before.spins[i]) play(m.win ? m.reels === '222' ? 'win' : 'cash' : 'fail'); });
       const { limo } = state, was = before.limo;
       if (limo.phase === 'wait' && was.phase === 'wait' && was.timer > GAME.limo.warn && limo.timer <= GAME.limo.warn) play('limoSoon');
       if (limo.phase === 'live' && was.phase === 'wait') play('limoLive');
