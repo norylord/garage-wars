@@ -208,6 +208,8 @@ export function createToolStars(level: number): Group {
 export interface GarageExtras {
   root: Group;
   set(s: { bays: number; queue: number; sign: boolean; siren: boolean; generator: boolean; safe: number; dark: boolean }, time: number): void;
+  /** Сервис стоит к камере спиной: высокая вывеска закрыла бы игрока. */
+  face(away: boolean): void;
 }
 
 export function createGarageExtras(color: number): GarageExtras {
@@ -277,7 +279,7 @@ export function createGarageExtras(color: number): GarageExtras {
     p.box(ink,-8.705,1.34,-4,.04,.16,.21);
     p.part('round',0x943038,-8.736,1.34,-4,.07,.12,.14);
   });
-  return { root, set(s,time) {
+  return { root, face(away) { sign.position.y = lettering.position.y = away ? -2.6 : 0; }, set(s,time) {
     bay.visible = s.bays>2;
     queue.visible = s.queue>3;
     sign.visible = lettering.visible = s.sign;

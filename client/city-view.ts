@@ -56,9 +56,9 @@ export function createCityView(scene: THREE.Scene, first: MapDef, sun: THREE.Dir
   function setMap(next: MapDef) {
     map = next;
     sky.setMap(map);
-    homes.forEach(({ root }, slot) => {
+    homes.forEach(({ root, extras }, slot) => {
       const home = map.garages[slot];
-      if (home) { root.position.set(home.floor.x, 0, home.floor.z); root.rotation.y = home.floor.turn; }
+      if (home) { extras.face(Math.cos(home.floor.turn ?? 0) < -0.3); root.position.set(home.floor.x, 0, home.floor.z); root.rotation.y = home.floor.turn; }
     });
     const sites = raceGates(map);
     gates.forEach(({ root }, i) => { const g = sites[i]; if (g) { root.position.set(g.x, 0, g.z); root.rotation.y = g.angle; } });

@@ -306,7 +306,7 @@ export function updateHud(room: Room<any, GameState>) {
     hide($('tabs'), place !== 'shop');
     tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(i === page)));
     $('prices').replaceChildren(...cards);
-    $('prices').style.setProperty('--cards', String(cards.length));
+    $('prices').style.setProperty('--cards', String(cards.length > 6 ? 4 : cards.length));
   }
   if (me && place === 'market') black.forEach((tag, i) => tag.classList.toggle('costly', me.money + me.bank < MARKET[i]!.price));
   if (me && place === 'shop') prices[page]!.forEach((tag, i) => {

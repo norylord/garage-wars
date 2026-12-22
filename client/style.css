@@ -269,7 +269,7 @@ button { transition: filter .13s, translate .08s, box-shadow .08s }
 #tabs { display: flex; gap: 4px; align-items: center; margin: 0 2px 5px }
 #tabs button { flex: 1; padding: 4px 6px; font-size: 12px; background: #e2d1a9; box-shadow: none; border-width: 2px }
 #tabs [aria-pressed="true"] { background: var(--metal); color: var(--cream) }
-#prices { grid-template-columns: repeat(var(--cards,6),1fr) }
+#prices { grid-template-columns: repeat(var(--cards,6),minmax(0,1fr)) }
 #weapon { position: relative; padding-bottom: 3px }
 #weapon i { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--fill) * 100%); background: #ff6cb4 }
 #heist { width: 440px; border: var(--rim); background: linear-gradient(#3b4a63,#232d40); color: var(--cream); padding: 0 14px 10px; box-shadow: 0 4px var(--ink); display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 12px }
