@@ -37,9 +37,14 @@
       camera:'Камера', sign:'Табличка', crash:'Столкновение', wheelOff:'Слетело колесо', fly:'Полёт',
       splat:'В лужу', trap:'Капкан', lock:'Замок', horn:'Клаксон', limoSoon:'Лимузин скоро',
       limoLive:'Лимузин прибыл', hook:'Зацепить', unhook:'Отцепить', win:'Победа',
-      roundStart:'Старт раунда', roundEnd:'Конец раунда', tick:'Таймер', click:'Кнопка'
+      roundStart:'Старт раунда', roundEnd:'Конец раунда', tick:'Таймер', click:'Кнопка',
+      check:'Отмычка попала', checkFail:'Отмычка заела', safeOpen:'Сейф открыт', boom:'Петарда',
+      spray:'Аэрозоль', glue:'Клей', phone:'Телефон', powerOff:'Свет погас', powerOn:'Свет включён',
+      coins:'Россыпь монет', raceSoon:'Скоро гонка', gate:'Проезд ворот', vip:'VIP', paint:'Краска',
+      magnet:'Магнит', nails:'Гвозди', cuffs:'Наручники', contract:'Договор', owl:'Сова',
+      thunder:'Гром', skunk:'Скунс', upgrade:'Улучшение'
     };
-    const loops = {engine:'Хот-род', skid:'Занос', repair:'Ремонт', siren:'Сирена', rats:'Крысы', nitro:'Нитро', forest:'Лес'};
+    const loops = {engine:'Хот-род', skid:'Занос', repair:'Ремонт', siren:'Сирена', rats:'Крысы', nitro:'Нитро', forest:'Лес', rain:'Дождь', crickets:'Сверчки', dial:'Диск сейфа'};
     const get = id => document.getElementById(id);
     const place = () => ({volume: get('volume').valueAsNumber, pan: get('pan').valueAsNumber});
     const active = new Map();

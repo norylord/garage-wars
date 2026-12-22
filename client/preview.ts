@@ -6,7 +6,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mapFor } from '../shared/map.ts';
 import { createPart, createCar, createCharacter, createItem, createRide, createTool, createWorld, GARAGE_COLORS } from './assets/index.ts';
 import type { CharacterModel, CharacterPose } from './assets/types.ts';
-import { createLimo, createPuddle, createTrap, createRats, createRackLock, createNitro } from './assets/index.ts';
+import { createArmor, createBox, createGate, createGearItem, createGarageExtras, createHandcuffs,
+  createMarket, createNails, createSkunkCloud, createToolStars, createVip, createWeapon,
+  createLimo, createPuddle, createTrap, createRats, createRackLock, createNitro } from './assets/index.ts';
 
 // preview.html?size=8 показывает карту на восемь игроков.
 const MAP = mapFor(Number(new URLSearchParams(location.search).get('size')) || 8);
@@ -62,16 +64,57 @@ models.push(
   { label: 'Баллоны нитро', model: createNitro(), size: .9 },
 );
 
+const gate = createGate(), idleGate = createGate(), cloud = createSkunkCloud();
+gate.set('next');
+models.push(
+  { label: 'Маскировочная коробка', model: createBox(), size: 1.65 },
+  { label: 'Следующие ворота', model: gate.root, size: 8 },
+  { label: 'Неактивные ворота', model: idleGate.root, size: 8 },
+  { label: 'Чёрный рынок', model: createMarket(), size: 2.8 },
+  { label: 'VIP-клиент', model: createVip(), size: 4.5 },
+  { label: 'Облако скунса', model: cloud.root, size: 8.5 },
+  { label: 'Россыпь гвоздей', model: createNails(), size: 2.4 },
+);
+for (const [kind,label] of [['spray','Баллончик'],['cracker','Петарды'],['glue','Клей'],
+  ['skunk','Скунс в клетке'],['pick','Отмычки'],['box','Сложенная коробка'],['cash','Пачка денег']] as const)
+  models.push({ label, model: createGearItem(kind), size: .95 });
+for (const [kind,label] of [['paint','Краскомёт'],['magnet','Магнит'],['nails','Ящик гвоздей']] as const) {
+  const ride = createRide(0xdf5835);
+  ride.body.add(createWeapon(kind), createArmor());
+  models.push({ label, model: ride.root, size: 4.8 });
+}
+for (const level of [2,3]) {
+  const model = createTool('wrench');
+  const sample = new Group();
+  sample.add(model,createToolStars(level));
+  models.push({ label: `Ключ · уровень ${level}`, model: sample, size: 1.5 });
+}
+const cuffed = createCharacter(GARAGE_COLORS[0]!);
+cuffed.root.add(createHandcuffs());
+models.push({ label: 'Наручники', model: cuffed.root, size: 2.1 });
+
+const extras = createGarageExtras(GARAGE_COLORS[0]!);
+const { x, z, turn } = MAP.garages[0].floor;
+extras.root.position.set(x,0,z);
+extras.root.rotation.y = turn;
+world.root.add(extras.root);
+const upgrades = { bays: 3, queue: 4, sign: true, siren: true, generator: true, safe: 1, dark: true };
+
 const gallery = new Group();
 scene.add(gallery);
 const select = document.querySelector('select')!;
 const rowZ = 0;
+const widths = models.map(({size}) => Math.max(3,size+1));
+const rowWidth = widths.reduce((a,b) => a+b,0);
+let left = -rowWidth/2;
 models.forEach(({ label, model }, i) => {
-  model.position.set((i-(models.length-1)/2)*3, 0, rowZ);
+  const width = widths[i]!;
+  model.position.set(left+width/2, 0, rowZ);
+  left += width;
   gallery.add(model);
   select.add(new Option(label, String(i)));
 });
-const plinth = new Mesh(new BoxGeometry(models.length*3,.5,6), new MeshStandardMaterial({ color:0x829694 }));
+const plinth = new Mesh(new BoxGeometry(rowWidth,.5,10), new MeshStandardMaterial({ color:0x829694 }));
 plinth.position.set(0,-.25,rowZ);
 plinth.receiveShadow = true;
 gallery.add(plinth);
@@ -81,7 +124,7 @@ let view: 'map'|'row'|'model' = 'map';
 function frame() {
   const focus = new Vector3();
   let span = 2 * MAP.radius;
-  if (view === 'row') { focus.z = rowZ; span = models.length*3; }
+  if (view === 'row') { focus.z = rowZ; span = rowWidth; }
   if (view === 'model') {
     const entry = models[Number(select.value)]!;
     focus.copy(entry.model.position);
@@ -121,7 +164,10 @@ renderer.setAnimationLoop((now) => {
   const dt = Math.max(0,Math.min(.1,(now-previous)/1000));
   previous = now;
   for (const {actor,pose} of actors) actor.animate(pose,dt);
-  if (gallery.visible) rats.animate(now/1000);
+  if (gallery.visible) {
+    rats.animate(now/1000);
+    cloud.animate(now/1000);
+  } else extras.set(upgrades,now/1000);
   controls.update();
   world.setFocus(controls.target, camera.position);
   renderer.render(scene,camera);

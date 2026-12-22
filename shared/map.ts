@@ -1,7 +1,7 @@
 import { CONFIG } from './config.ts';
 import type { GarageDef, MapDef, Point, Rect } from './map-types.ts';
 
-export type Fixture = 'wall' | 'rack' | 'pine' | 'birch' | 'stump' | 'boulder' | 'log' | 'scrap' | 'shop' | 'slot' | 'fire' | 'lantern';
+export type Fixture = 'wall' | 'rack' | 'pine' | 'birch' | 'stump' | 'boulder' | 'log' | 'scrap' | 'shop' | 'slot' | 'bank' | 'phone' | 'safe' | 'fuse' | 'fire' | 'lantern';
 export interface FixtureRect extends Rect { fixture: Fixture; garage?: number; /** В какую сторону от столба висит фонарь. */ side?: number }
 
 /** Точка мира в осях прямоугольника. */
@@ -83,15 +83,22 @@ function build(size: number): MapDef {
     }
     local(i, 'rack', -7.25, -1, 1.5, 3.2, { garage: i });
     const at = (x: number, z: number) => toWorld(s, x, z);
+    const box = (kind: Fixture, x: number, z: number, w: number, d: number): Rect => {
+      local(i, kind, x, z, w, d, { garage: i });
+      return { ...at(x, z), w, d, turn: s.turn };
+    };
     return {
       floor: { ...s, w: 16, d: 10 }, spawn: at(0, 0), entrance: at(0, 5.2),
-      bays: [at(4, -1), at(-3.5, -1)], queue: [at(4, 8.3), at(0, 8.3), at(-4, 8.3)],
+      bays: [at(4, -1), at(-3.5, -1), at(0.25, -1)], queue: [at(4, 8.3), at(0, 8.3), at(-4, 8.3), at(-8, 8.3)],
+      safe: box('safe', -7.4, 4.3, 1.1, 1), fuse: box('fuse', -8.55, -4, 0.3, 0.9),
     };
   });
   const shop: MapDef['shop'] = { building: { x: 0, z: 0, w: 7, d: 5 }, counters: [{ x: 0, z: -3.75 }, { x: 0, z: 3.75 }] };
   fixture('shop', 0, 0, 7, 5);
   const machines: MapDef['machines'] = [{ x: 5.2, z: 0.4, w: 1.7, d: 1.2 }, { x: -5.2, z: 0.4, w: 1.7, d: 1.2 }];
   for (const m of machines) colliders.push({ fixture: 'slot', ...m, side: Math.sign(m.x) });
+  const bank: Rect = { x: -2.7, z: 3, w: 1.2, d: 0.9 }, phone: Rect = { x: 2.7, z: 3, w: 1.1, d: 0.9 };
+  colliders.push({ fixture: 'bank', ...bank }, { fixture: 'phone', ...phone });
   const pile = (sx: number, sz: number) => ({ x: sx * 7.4, z: sz * 7.4, w: 3, d: 3 });
   const dumps: MapDef['dumps'] = [pile(-1, -1), pile(1, 1), ...(size > 4 ? [pile(1, -1), pile(-1, 1)] : [])];
   for (const r of dumps) fixture('scrap', r.x, r.z, r.w, r.d);
@@ -115,8 +122,21 @@ function build(size: number): MapDef {
     wood.push({ kind, x, z, w, d });
   }
   sectors.forEach((_, i) => { for (const { kind, x, z, w, d } of wood) if (kind !== 'lantern') local(i, kind, x, z, w, d); });
-  return { size, ring, road, radius, garages: garages as MapDef['garages'], shop, dumps, machines, colliders };
+  // Рынок прячется в стороне от дорог, где торговцу и покупателю хватает места между деревьями.
+  const clearings: Point[] = [];
+  for (let r = ROADS.plaza + 5; r < road - 6; r++) for (let k = 0; k < size * 6; k++) {
+    const a = (k + 0.5) * Math.PI / size / 3, p = { x: r * Math.sin(a), z: -r * Math.cos(a) };
+    if (vergeDistance(base, p.x, p.z) < 2.5 || clearings.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 9)) continue;
+    if (colliders.every((c) => Math.hypot(c.x - p.x, c.z - p.z) > 1.9 + Math.max(c.w, c.d) / 2)) clearings.push(p);
+  }
+  return { size, ring, road, radius, garages: garages as MapDef['garages'], shop, dumps, machines, bank, phone, clearings, colliders, lights: colliders.filter((c) => c.fixture === 'lantern' || c.fixture === 'fire') };
 }
+
+/** Ворота гонки по кольцу, по ходу движения клиентов: у каждого сервиса и между ними. */
+export const raceGates = (map: MapDef): (Point & { angle: number })[] => Array.from({ length: map.size * 2 }, (_, i) => {
+  const a = Math.PI * i / map.size;
+  return { x: map.road * Math.sin(a), z: -map.road * Math.cos(a), angle: Math.PI / 2 - a };
+});
 
 const maps = new Map<number, MapDef>();
 /** Карта на столько сервисов, сколько игроков. Одинаковая на сервере и у всех игроков. */

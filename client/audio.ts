@@ -1,5 +1,8 @@
-export type SoundName = 'step' | 'pick' | 'drop' | 'putBack' | 'install' | 'cash' | 'fail' | 'push' | 'fall' | 'steal' | 'break' | 'alarm' | 'camera' | 'sign' | 'crash' | 'wheelOff' | 'fly' | 'splat' | 'trap' | 'lock' | 'horn' | 'limoSoon' | 'limoLive' | 'hook' | 'unhook' | 'win' | 'roundStart' | 'roundEnd' | 'tick' | 'click';
-export type LoopName = 'engine' | 'skid' | 'repair' | 'siren' | 'rats' | 'nitro' | 'forest';
+export type SoundName = 'step' | 'pick' | 'drop' | 'putBack' | 'install' | 'cash' | 'fail' | 'push' | 'fall' | 'steal' | 'break' | 'alarm' | 'camera' | 'sign' | 'crash' | 'wheelOff' | 'fly' | 'splat' | 'trap' | 'lock' | 'horn' | 'limoSoon' | 'limoLive' | 'hook' | 'unhook' | 'win' | 'roundStart' | 'roundEnd' | 'tick' | 'click'
+  | 'check' | 'checkFail' | 'safeOpen' | 'boom' | 'spray' | 'glue' | 'phone' | 'powerOff' | 'powerOn'
+  | 'coins' | 'raceSoon' | 'gate' | 'vip' | 'paint' | 'magnet' | 'nails' | 'cuffs' | 'contract'
+  | 'owl' | 'thunder' | 'skunk' | 'upgrade';
+export type LoopName = 'engine' | 'skid' | 'repair' | 'siren' | 'rats' | 'nitro' | 'forest' | 'rain' | 'crickets' | 'dial';
 export interface Place { volume: number; pan: number }
 
 const tau = 2 * Math.PI;
@@ -48,6 +51,81 @@ const score: Record<SoundName, (i: Instrument) => void> = {
   roundEnd: ({ brass }) => brass([523, 392, 330, 262], .17),
   tick: ({ tone }) => tone(620, 480, .048, .086),
   click: ({ tone, dust }) => { tone(420, 290, .038, .074); dust(1150, 720, .026, .085); },
+  check: ({ tone, dust }) => {
+    dust(1740, 620, .035, .14); tone(610, 600, .1, .12); tone(914, 910, .18, .09, .018, 'sine');
+  },
+  checkFail: ({ dust, tone }) => {
+    dust(620, 1600, .13, .23); dust(1340, 370, .14, .2, .09); tone(148, 105, .11, .09, .15);
+  },
+  safeOpen: ({ tone, dust }) => {
+    dust(1700, 520, .075, .23); tone(247, 124, .16, .19, .05);
+    dust(430, 880, .31, .23, .14); tone(94, 58, .24, .24, .39);
+  },
+  boom: ({ dust, tone }) => {
+    dust(2470, 210, .24, .38); tone(178, 48, .34, .33); tone(91, 62, .21, .12, .13);
+  },
+  spray: ({ dust, tone }) => {
+    tone(224, 137, .046, .085); dust(870, 2350, .23, .32, .018); dust(1880, 1100, .22, .21, .11);
+  },
+  glue: ({ tone, dust }) => {
+    tone(116, 338, .095, .2); tone(290, 67, .105, .18, .075); dust(850, 300, .06, .12, .08);
+  },
+  phone: ({ tone }) => {
+    for (const at of [0, .36]) {
+      tone(425, 425, .25, .16, at); tone(450, 450, .25, .1, at, 'sine');
+    }
+  },
+  powerOff: ({ tone, dust }) => {
+    dust(1740, 750, .06, .14); tone(310, 62, .44, .17, .01, 'sawtooth'); tone(153, 43, .47, .12);
+  },
+  powerOn: ({ tone, dust }) => {
+    dust(1060, 1650, .07, .16); tone(72, 254, .24, .18); tone(381, 383, .23, .14, .21);
+  },
+  coins: ({ tone, dust }) => {
+    [790, 1030, 845, 945, 730].forEach((f, i) => {
+      const at = i * .084 - i * i * .003;
+      dust(2240, 720, .046, .12, at); tone(f, f * .99, .15, .12 - i * .012, at, 'sine');
+    });
+  },
+  raceSoon: ({ brass }) => brass([262, 262, 392, 523], .135),
+  gate: ({ tone }) => { tone(587, 587, .12, .13); tone(880, 875, .21, .105, .06, 'sine'); },
+  vip: ({ tone }) => {
+    [220, 330, 415, 494, 622].forEach((f, i) => tone(f * .993, f, .47, .105, i * .043));
+  },
+  paint: ({ dust, tone }) => {
+    dust(1210, 205, .14, .31); tone(172, 65, .12, .18); tone(275, 113, .09, .1, .065);
+  },
+  magnet: ({ tone }) => {
+    tone(138, 370, .27, .16); tone(208, 555, .27, .1); tone(730, 690, .15, .075, .24, 'sine');
+  },
+  nails: ({ dust, tone }) => {
+    [650, 914, 720, 1090].forEach((f, i) => {
+      const at = i * .054;
+      dust(2150, 930, .04, .13, at); tone(f, f * .88, .082, .082, at);
+    });
+  },
+  cuffs: ({ dust, tone }) => {
+    dust(1960, 650, .062, .23); dust(2100, 860, .05, .2, .08);
+    tone(797, 1020, .18, .14, .16, 'sine'); tone(1030, 865, .13, .09, .29, 'sine');
+  },
+  contract: ({ dust, tone }) => {
+    dust(1450, 760, .14, .24); dust(1930, 1230, .09, .16, .09); tone(190, 85, .13, .2, .21);
+  },
+  owl: ({ tone }) => {
+    tone(298, 237, .31, .18, 0, 'sine'); tone(268, 215, .49, .19, .39, 'sine');
+    tone(535, 430, .35, .038, .4, 'sine');
+  },
+  thunder: ({ dust, tone }) => {
+    dust(890, 130, .45, .34); tone(99, 44, .73, .22);
+    dust(360, 93, .49, .27, .25); tone(65, 38, .52, .16, .4);
+  },
+  skunk: ({ tone, dust }) => {
+    tone(122, 74, .23, .14, 0, 'sawtooth'); dust(470, 240, .24, .2);
+    tone(90, 53, .24, .13, .15, 'sawtooth');
+  },
+  upgrade: ({ brass, tone }) => {
+    brass([330, 415, 494, 659], .09); tone(988, 986, .27, .075, .29, 'sine');
+  },
 };
 
 interface Voice {
@@ -67,10 +145,10 @@ interface Machine {
 // Single-channel, band-limited in practice by the output filter. The short
 // engine recording contains four unequal exhaust strokes per firing cycle.
 const periods: Record<LoopName, number> = {
-  engine: .125, skid: 1, repair: .84, siren: 1.5, rats: 2, nitro: 1, forest: 8,
+  engine: .125, skid: 1, repair: .84, siren: 1.5, rats: 2, nitro: 1, forest: 8, rain: 3, crickets: 3.6, dial: .72,
 };
 const levels: Record<LoopName, number> = {
-  engine: .17, skid: .14, repair: .19, siren: .12, rats: .12, nitro: .19, forest: .058,
+  engine: .17, skid: .14, repair: .19, siren: .12, rats: .12, nitro: .19, forest: .058, rain: .095, crickets: .071, dial: .16,
 };
 
 function texture(ctx: AudioContext, name: LoopName): AudioBuffer {
@@ -106,6 +184,21 @@ function texture(ctx: AudioContext, name: LoopName): AudioBuffer {
       case 'nitro':
         s = 1.6 * low - slower + .14 * Math.sin(tau * 96 * t);
         break;
+      case 'rain':
+        s = (1.55 * low + .18 * white + .55 * slower) * (.87 + .13 * Math.sin(tau * phase));
+        break;
+      case 'crickets': {
+        const chirp = t % .9, pulse = chirp % .066;
+        if (chirp < .264) s = .44 * Math.sin(Math.PI * pulse / .066) ** 2
+          * Math.sin(tau * 1670 * t + .8 * Math.sin(tau * 48 * t));
+        break;
+      }
+      case 'dial': {
+        const tooth = t % .24;
+        s = Math.min(1, tooth / .003) * Math.exp(-85 * tooth)
+          * (.62 * low + .46 * Math.sin(tau * (t < .24 ? 698 : 512) * tooth));
+        break;
+      }
       case 'rats':
       case 'forest': {
         const forest = name === 'forest';

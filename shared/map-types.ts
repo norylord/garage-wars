@@ -12,10 +12,14 @@ export interface GarageDef {
   spawn: Point;
   /** Проём шириной не меньше 4 м, через который входят с улицы. */
   entrance: Point;
-  /** Два места для ремонта, внутри floor. */
-  bays: [Point, Point];
-  /** Три места в очереди снаружи, на улице. */
-  queue: [Point, Point, Point];
+  /** Места для ремонта, внутри floor. Третье открывает прокачка. */
+  bays: [Point, Point, Point];
+  /** Места в очереди снаружи, на улице. Четвёртое открывает прокачка. */
+  queue: [Point, Point, Point, Point];
+  /** Сейф в углу сервиса. */
+  safe: Rect;
+  /** Электрощиток на наружной стене: здесь соперники рубят свет. */
+  fuse: Rect;
 }
 
 export interface MapDef {
@@ -32,6 +36,13 @@ export interface MapDef {
   shop: { building: Rect; counters: [Point, Point] };
   /** Игровые автоматы у боковых стен магазина. */
   machines: [Rect, Rect];
+  /** Банкомат и телефонная будка у южной стены магазина. */
+  bank: Rect;
+  phone: Rect;
+  /** Фонари и костры: рядом с ними ночью видно как днём. */
+  lights: Point[];
+  /** Лесные поляны, где ночью встаёт чёрный рынок. */
+  clearings: Point[];
   /** Всё, сквозь что нельзя пройти: стены, стойки, заборы, хлам, деревья. */
   colliders: Rect[];
 }

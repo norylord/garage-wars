@@ -170,6 +170,60 @@ function slotMachine(p: Parts, x: number, z: number, side: number) {
   p.frame();
 }
 
+function streetMachine(p: Parts, r: FixtureRect) {
+  p.frame(r);
+  if (r.fixture === 'bank') {
+    const green = 0x58ef93;
+    p.box(ink,0,.62,0,1.2,1.24,.9);
+    p.box(steel,0,1.49,-.13,1.12,.64,.59);
+    p.box(ink,0,1.48,.18,.88,.48,.06);
+    p.box(0x66daca,0,1.48,.222,.73,.34,.025);
+    p.box(steel,0,1.23,.29,.88,.09,.31);
+    for (const x of [-.14,0,.14]) p.box(ink,x,1.283,.32,.09,.02,.08);
+    p.box(steel,0,.87,.448,.62,.13,.025);
+    p.box(ink,0,.88,.467,.49,.044,.02);
+    p.box(0x24583e,0,2.1,-.12,.82,.6,.23);
+    for (const y of [1.94,2.1,2.26]) p.box(green,0,y,.009,.35,.055,.05);
+    p.box(green,-.15,2.18,.009,.055,.16,.05);
+    p.box(green,.15,2.02,.009,.055,.16,.05);
+    p.box(green,0,2.1,.033,.042,.46,.02);
+    return;
+  }
+  const red = 0xc53541;
+  p.box(ink,0,.06,0,1.1,.12,.9);
+  p.box(red,0,1.06,-.39,.99,2,.1);
+  for (const x of [-.46,.46]) {
+    p.box(red,x,1.08,.36,.1,2,.12);
+    p.box(red,x,.37,0,.1,.54,.73);
+  }
+  p.box(red,0,2.06,0,1.1,.24,.9);
+  p.part('cabin',red,0,2.24,0,1.08,.16,.88);
+  p.box(ivory,0,2.06,.454,.79,.11,.025);
+  p.box(steel,0,1.23,-.19,.67,.91,.26);
+  for (const y of [1.07,1.19,1.31]) p.box(ink,.12,y,-.047,.18,.055,.035);
+  p.part('box',rubber,-.17,1.41,.03,.105,.43,.12,0,0,-.16);
+  for (const s of [-1,1]) p.box(ink,-.17+s*.034,1.41+s*.2,.06,.22,.14,.16);
+}
+
+function securityFixture(p: Parts, r: FixtureRect) {
+  p.frame(r);
+  if (r.fixture === 'safe') {
+    p.box(ink,0,.1,0,.98,.2,.85);
+    p.box(0x627889,0,.64,.04,1.1,1.08,.88);
+    p.box(GARAGE_COLORS[r.garage!]!,0,.64,-.402,1.02,.96,.04);
+    p.box(steel,0,.64,-.433,.91,.84,.042);
+    p.part('ring',ink,0,.65,-.473,.43,.43,.15);
+    p.box(ink,0,.65,-.47,.36,.053,.04);
+    for (const y of [.36,.92]) p.box(ink,.42,y,-.448,.095,.15,.07);
+  } else {
+    p.box(ink,0,1,0,.26,1,.9);
+    p.box(0xf6c437,-.13,1,0,.04,.9,.81);
+    p.part('box',ink,-.152,1.12,.04,.012,.33,.09,-.55);
+    p.box(ink,-.152,1,0,.012,.074,.21);
+    p.part('box',ink,-.152,.89,-.04,.012,.31,.09,-.55);
+  }
+}
+
 export function createWorld(map: MapDef): WorldModel {
   const p=new Parts(), trees=new Parts(), lamps=new Parts(), ground=new Parts(), parts=[p,trees,lamps];
   ground.box(0xffffff,0,-.14,0,2*map.radius+90,.28,2*map.radius+90);
@@ -181,13 +235,13 @@ export function createWorld(map: MapDef): WorldModel {
     p.frame(f);
     for (let k=0;k<16;k++)
       p.box(k%3===0 ? 0xaa642f : 0xbf803e,k-7.5,.025,0,.986,.05,f.d);
-    for (const at of g.bays) {
+    for (const at of g.bays.slice(0,2)) {
       const bay=toLocal(at,f);
       p.box(0x70685a,bay.x,.065,bay.z,3.15,.03,5.2);
       for (const s of [-1,1]) p.box(color,bay.x+s*1.4,.098,bay.z,.12,.028,4.9);
     }
     p.box(color,0,.1,5.2,5.5,.14,.49);
-    for (const q of g.queue) for (const s of [-1,1])
+    for (const q of g.queue.slice(0,3)) for (const s of [-1,1])
       p.box(0xd0ae80,toLocal(q,f).x+s*1.26,.025,8.3,.13,.05,3.25);
   }
   for (const [i,rect] of map.colliders.entries()) {
@@ -198,6 +252,8 @@ export function createWorld(map: MapDef): WorldModel {
     switch (r.fixture) {
       case 'wall': case 'rack': workshop(p,trees,map,r); break;
       case 'shop': tradingPost(p,trees,r); break;
+      case 'bank': case 'phone': streetMachine(p,r); break;
+      case 'safe': case 'fuse': securityFixture(p,r); break;
       case 'slot': slotMachine(p,x,z,r.side ?? 1); break;
       case 'pine': case 'birch':
         tree(trees,x,z,r.fixture==='pine',w);

@@ -4,7 +4,7 @@ import { place, toLocal, toWorld, vergeDistance } from './map.ts';
 /** Аркадная машина: быстрая, скользкая, прощает ошибки. Метры, секунды, радианы. */
 export const RIDE = {
   accel: 15, brake: 26, reverse: 10, coast: 4, handbrake: 5, handbrakeGas: 9,
-  max: 17, maxGrass: 11, maxReverse: 6,
+  max: 17, maxGrass: 11, maxTires: 15, motor: 1.15, maxReverse: 6,
   turn: 2.7, handbrakeTurn: 1.35,
   /** Насколько быстро гаснет боковое скольжение. Меньше: длиннее занос. */
   grip: 5.5, gripGrass: 3, gripHandbrake: 1.5,
@@ -36,7 +36,7 @@ export const TOW = { axle: 1.9, nose: 2.8, rear: 1.6, rope: 1.4, snap: 3.5, reel
 /** axle: у длинной машины круги стоят дальше от центра. */
 export interface RideBody extends Point { angle: number; speed: number; slip: number; axle?: number }
 export interface RideMotion { vx: number; vz: number; spin: number }
-export interface Controls { steer: number; gas: number; handbrake: boolean; broken: boolean; /** Множитель скорости: нитро или буксир. */ power?: number; slick?: boolean }
+export interface Controls { steer: number; gas: number; handbrake: boolean; broken: boolean; /** Множитель скорости: нитро или буксир. */ power?: number; slick?: boolean; /** Множитель сцепления: дождь. */ grip?: number; /** Хорошие шины: по траве едет быстрее. */ tires?: boolean }
 
 const fall = (v: number, by: number) => Math.sign(v) * Math.max(0, Math.abs(v) - by);
 type Shape = Point & { angle: number; axle?: number };
@@ -75,7 +75,7 @@ function shove(r: RideBody, m: RideMotion, by: Point, side: number): void {
 }
 
 export function stepRide(r: RideBody, m: RideMotion, c: Controls, map: MapDef, dt: number): void {
-  const grass = vergeDistance(map, r.x, r.z) > 0, power = c.power ?? 1;
+  const grass = vergeDistance(map, r.x, r.z) > 0, power = c.power ?? 1, top = grass ? c.tires ? RIDE.maxTires : RIDE.maxGrass : RIDE.max;
   let fx = Math.sin(r.angle), fz = Math.cos(r.angle);
   const before = m.vx * fx + m.vz * fz;
   // Направо по ходу машины: угол уменьшается. Задним ходом руль работает наоборот.
@@ -87,16 +87,16 @@ export function stepRide(r: RideBody, m: RideMotion, c: Controls, map: MapDef, d
   let forward = m.vx * fx + m.vz * fz, side = m.vx * fz - m.vz * fx;
   if (c.broken) forward = fall(forward, 9 * dt);
   else if (c.handbrake) forward = c.gas > 0 && forward < RIDE.max * 0.7 ? forward + RIDE.handbrakeGas * dt : fall(forward, RIDE.handbrake * dt);
-  else if (c.gas > 0) forward += (forward < 0 ? RIDE.brake : forward > (grass ? RIDE.maxGrass : RIDE.max) * power ? 0 : RIDE.accel * Math.max(1, power)) * dt;
+  else if (c.gas > 0) forward += (forward < 0 ? RIDE.brake : forward > top * power ? 0 : RIDE.accel * Math.max(1, power)) * dt;
   else if (c.gas < 0) forward -= (forward > 0 ? RIDE.brake : RIDE.reverse) * dt;
   else forward = fall(forward, RIDE.coast * dt);
 
-  const grip = c.slick ? 0.4 : c.handbrake ? RIDE.gripHandbrake : grass ? RIDE.gripGrass : RIDE.grip;
+  const grip = c.slick ? 0.4 : (c.handbrake ? RIDE.gripHandbrake : grass && !c.tires ? RIDE.gripGrass : RIDE.grip) * (c.grip ?? 1);
   const kept = side * Math.exp(-grip * dt);
   if (!c.handbrake && !c.broken) forward += Math.sign(forward) * Math.abs(side - kept) * RIDE.carry;
   side = kept;
   // Лишняя скорость уходит плавно: съезд на траву не похож на удар.
-  const max = (grass ? RIDE.maxGrass : RIDE.max) * power, limit = forward < 0 ? RIDE.maxReverse : max;
+  const max = top * power, limit = forward < 0 ? RIDE.maxReverse : max;
   if (Math.abs(forward) > limit) forward = Math.sign(forward) * (limit + (Math.abs(forward) - limit) * Math.exp(-4 * dt));
   m.vx = fx * forward + fz * side;
   m.vz = fz * forward - fx * side;

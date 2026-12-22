@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Garage Wars · Стенд погоды</title>
+  <style>
+    :root { color-scheme: dark; font: 15px/1.4 system-ui, sans-serif }
+    body { margin: 0 }
+    canvas { display: block; width: 100vw; height: 100dvh }
+    aside { position: absolute; top: 12px; left: 12px; padding: 14px 18px; border-radius: 8px; background: #19221feb; color: #f4eedf }
+    h1 { margin: 0 0 10px; font-size: 18px }
+    label { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 6px 0 }
+    input { accent-color: #efa74b }
+  </style>
+</head>
+<body>
+  <canvas></canvas>
+  <aside><h1>Погода Garage Wars</h1>
+    <label>Темнота <input id="dark" type="range" min="0" max="1" step=".01" value="0"></label>
+    <label>Дождь <input id="rain" type="range" min="0" max="1" step=".01" value="0"></label>
+    <label>Туман <input id="fog" type="range" min="0" max="1" step=".01" value="0"></label>
+    <label>Фары <input id="lights" type="checkbox"></label>
+  </aside>
+  <script type="module" src="./sky-test.ts"></script>
+</body>
+</html>
