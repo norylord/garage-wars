@@ -9,6 +9,7 @@
     "server": "tsx server/index.ts",
     "pack": "node scripts/pack.mjs",
     "deploy": "sh deploy/deploy.sh",
+    "release": "sh scripts/release.sh",
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
