@@ -1,3 +1,4 @@
+import { createGuide } from './guide.ts';
 import { shell } from './shell.ts';
 import { justUpdated } from './update.ts';
 import { onSettings, change, settings, type Quality } from './settings.ts';
@@ -11,6 +12,7 @@ const screens = [...menu.querySelectorAll<HTMLElement>('[data-screen]')];
 
 /** Экраны меню, пауза, настройки и заставка. leave выходит из комнаты, freeze отпускает клавиши персонажа. */
 export function createMenu(stage: Stage, { leave, freeze }: { leave: () => void; freeze: () => void }) {
+  const turn = createGuide($('topics'), $('slide'), $('slide-count'), $('slide-prev'), $('slide-next'));
   let screen: Screen = 'home', inRoom = false, intro = false, keyboard = false;
 
   function show(next: Screen) {
@@ -18,6 +20,7 @@ export function createMenu(stage: Stage, { leave, freeze }: { leave: () => void;
     screen = next;
     for (const s of screens) s.hidden = s.dataset.screen !== next;
     menu.classList.toggle('back', back);
+    menu.classList.toggle('reading', next === 'help');
     const first = next === 'play' ? $('name') : menu.querySelector<HTMLElement>(`[data-screen="${next}"] button`);
     if (keyboard || next === 'play') first?.focus();
   }
@@ -59,6 +62,8 @@ export function createMenu(stage: Stage, { leave, freeze }: { leave: () => void;
       else if (screen !== 'home') { keyboard = true; show(home()); }
       return;
     }
+    const side = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : 0;
+    if (!menu.hidden && screen === 'help' && side) { turn(side); e.preventDefault(); return; }
     const step = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0;
     if (menu.hidden || !step) return;
     keyboard = true;

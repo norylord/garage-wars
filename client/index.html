@@ -49,14 +49,9 @@
         <button data-go="back" class="quiet">Назад</button>
       </section>
       <section data-screen="help" class="guide" hidden>
-        <p><span data-icon="wrench"></span><span><b>Чини.</b> Возьми инструмент и деталь, держи <kbd>E</kbd> у машины. Под капотом соседей не видно.</span></p>
-        <p><span data-icon="rats"></span><span><b>Вреди.</b> Кради и ломай <kbd>F</kbd> чужие инструменты. Крысы, масло и капканы лежат на свалке.</span></p>
-        <p><span data-icon="limo"></span><span><b>Тащи лимузин.</b> Подцепи его своей машиной и почини у себя: это самый большой куш.</span></p>
-        <p><span data-icon="slot"></span><span><b>Рискуй.</b> Автоматы у магазина умножают ставку до ×5. А подкрутишь <kbd>F</kbd>, и чужая ставка станет твоей.</span></p>
-        <p><span data-icon="safe"></span><span><b>Прячь деньги.</b> Наличные высыпаются при падении. Сейф бесплатный, но его вскрывают. Банк надёжен, но берёт 10%.</span></p>
-        <p><span data-icon="money"></span><span><b>Богатей.</b> Побеждает тот, у кого в конце больше денег. Последние 2 минуты за работу и призы платят вдвое.</span></p>
-        <div class="keys"><span><kbd>WASD</kbd> ходьба и езда</span><span><kbd>E</kbd> действие</span><span><kbd>F</kbd> сломать</span><span><kbd>G</kbd> бросить</span><span><kbd>Пробел</kbd> толчок, ручник</span><span><kbd>Shift</kbd> нитро</span><span><kbd>1–8</kbd> купить, <kbd>Q</kbd> страница</span><span><kbd>R / ЛКМ</kbd> выстрел за рулём</span><span><kbd>Esc</kbd> меню</span></div>
-        <button data-go="back" class="quiet">Назад</button>
+        <div id="topics" role="navigation" aria-label="Разделы"></div>
+        <div id="slide" tabindex="0" aria-live="polite"></div>
+        <div class="turn"><button data-go="back" class="quiet">Закрыть</button><span id="slide-count"></span><button id="slide-prev">Назад</button><button id="slide-next">Дальше</button></div>
       </section>
     </div>
   </main>

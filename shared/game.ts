@@ -152,7 +152,7 @@ export const GOODS = [
   ...JOBS.map((job, i) => ({ id: 'tool', job: i, name: `${job.toolName} получше`, price: GAME.tools.price })),
   { id: 'motor', job: 0, name: 'мотор', price: 180 },
   { id: 'armor', job: 0, name: 'броня', price: 140 },
-  { id: 'tires', job: 0, name: 'шины', price: 110 },
+  { id: 'tires', job: 0, name: 'шины', price: 70 },
   { id: 'paint', job: 0, name: 'пушка с краской', price: 120 },
   { id: 'magnet', job: 0, name: 'магнит', price: 160 },
   { id: 'nails', job: 0, name: 'гвозди', price: 130 },
